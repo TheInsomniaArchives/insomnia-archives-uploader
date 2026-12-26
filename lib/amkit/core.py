@@ -218,6 +218,8 @@ def tube_sides(joints, widths, bend=.42, steps=7):
         d = np.linalg.norm(q[:, None] - cl[None], axis=2).min(1)
         keep = d > half * .90
         keep[[0, -1]] = True
+        if keep.sum() < 3:                      # a very tight fold: keep every point rather than break the outline
+            keep[:] = True
         return [tuple(p) for p, k in zip(q, keep) if k]
     return side(cl + nrm), side(cl - nrm)
 

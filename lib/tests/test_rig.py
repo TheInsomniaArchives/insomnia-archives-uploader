@@ -25,4 +25,10 @@ if __name__ == "__main__":
     for q, lk in zip(ps, CAST):
         f = Figure(lk); f.draw(c, q, lt)
         for m in f.problems: print(m)
+    # a hand pulled in right against its own shoulder folds the sleeve tight; it must still draw
+    s2, c2 = surface(400, 600)
+    tight = Pose(x=200, ground=580, height=540, yaw=62, draw_legs=False)
+    J = Figure(CAST[0]).solve(tight)
+    tight.R = Arm(target=(J["shR"][0] + 30, J["shR"][1] + 40), pose="flat", hand_angle=10)
+    Figure(CAST[0]).draw(c2, tight, lt)
     save(s, "rig.jpg")

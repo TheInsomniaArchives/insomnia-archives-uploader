@@ -33,7 +33,7 @@ Look at `tests/stills/` to see every hand, face, gait and pose.
 | `fx` | seamless `fog`, `rain`, `dust`, `flicker`, `contact_shadow`, `light_mask`, `finish` (grade, vignette, grain) |
 | `voice` | Kokoro with misaki phonemes and real word times; blends, phone, radio, whisper, door |
 | `captions` | `Captions`: Anton, red key words, no weak line endings, safe area; `corner_note` for PART 2 TOMORROW |
-| `audio` | beds, footsteps on 7 surfaces, knocks, creaks, impacts, thin-ice cracks, stone scrapes and more; `Mix` with ducking, `silence`, `master` |
+| `audio` | beds, footsteps on 7 surfaces, knocks, creaks, impacts, thin-ice cracks, stone scrapes, receipt printers, marker squeaks, paper slides and more; `Mix` with ducking, `silence` (with `keep_fx` to leave one sound in the hush), `master` |
 | `render` | `Shot`, `stills`, parallel `render` (redo one shot with `only=`), `mux` |
 | `qc` | `Probe` (motion faults), `hand_sheet` (every hand close up), `video` (finished file) |
 

@@ -287,6 +287,38 @@ def scrape(dur=2.0, seed=10, grit=1.0):
     return fade(norm(out), .15, .3)
 
 
+
+def printer(dur=1.6, seed=11, lines=6):
+    """Thermal receipt printer: a motor whine with a dot-line chatter, then the paper tear-off rasp.
+    lines: print bursts across dur. Use for tickets, receipts, fax and label printers."""
+    r = _rng(seed)
+    t = _t(dur)
+    motor = filt(noise(dur, seed), 900, 3200) * .25 + .2 * np.sin(2 * np.pi * (410 + 30 * np.sin(2 * np.pi * 3 * t)) * t)
+    gate = np.zeros(len(t))
+    for k in range(lines):
+        a, b = k / lines * dur, (k + .72) / lines * dur
+        gate[_n(a):_n(b)] = 1
+    chatter = np.sign(np.sin(2 * np.pi * r.uniform(170, 210) * t)) * .5 + .5
+    dots = filt(noise(dur, seed + 1), 2500, 9000) * chatter
+    out = (motor * .6 + dots) * sosfiltfilt(butter(1, 60, "low", fs=SR, output="sos"), gate)
+    return fade(norm(out), .01, .06)
+
+
+def marker_squeak(dur=.3, seed=12, dry=0.0):
+    """A felt marker on a whiteboard. dry 0..1 turns the squeak into a scratchy hiss as the ink runs out."""
+    r = _rng(seed)
+    t = _t(dur)
+    f = r.uniform(1900, 2600) * (1 + .12 * np.sin(2 * np.pi * r.uniform(5, 9) * t))
+    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) * (1 - dry)
+    hiss = filt(noise(dur, seed), 2500, 9000) * (.25 + .9 * dry)
+    env = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** .5
+    return fade(norm((tone * .6 + hiss) * env), .01, .03)
+
+
+def paper_slide(dur=1.0, seed=13):
+    """Paper slid across a floor or table: a soft, bright shuffle."""
+    return fade(norm(filt(noise(dur, seed, 1), 1200, 7000) * _slow(dur, 14, seed, .4, 1)), .06, .2)
+
 # ---------- mixing ----------
 class Mix:
     def __init__(self, dur):
@@ -312,8 +344,10 @@ class Mix:
         """Sounds tied to the picture. They duck a little."""
         self._add(self.f, a, at, gain)
 
-    def silence(self, t0, t1, f=.05):
-        self.quiet.append((t0, t1, f))
+    def silence(self, t0, t1, f=.05, keep_fx=False):
+        """Cut the bed (and the fx unless keep_fx) between t0 and t1. keep_fx lets one sound
+        play alone in the hush, such as paper scraping in a silent room."""
+        self.quiet.append((t0, t1, f, keep_fx))
 
     def render(self, voice_over_bed=11.0):
         """Mix with the voice held voice_over_bed dB above the bed while it speaks."""
@@ -326,12 +360,17 @@ class Mix:
             bed *= db(rms(self.v, on) - voice_over_bed - rms(bed, on))
         fx = self.f * (1 - .25 * talk)
         g = np.ones(self.n, np.float32)
-        for t0, t1, f in self.quiet:
-            t = np.arange(self.n) / SR
-            g *= 1 - np.clip((t - t0) / f, 0, 1) * np.clip((t1 - t) / .02, 0, 1)
+        gf = np.ones(self.n, np.float32)
+        t = np.arange(self.n) / SR
+        for q in self.quiet:
+            t0, t1, f = q[:3]
+            cut = 1 - np.clip((t - t0) / f, 0, 1) * np.clip((t1 - t) / .02, 0, 1)
+            g *= cut
+            if not (len(q) > 3 and q[3]):
+                gf *= cut
         self.stats = dict(voice_over_bed=round(float(rms(self.v, on) - rms(bed * g, on)), 1),
-                          voice_over_all=round(float(rms(self.v, on) - rms((bed + fx) * g, on)), 1))
-        return (self.v + (bed + fx) * g).astype(np.float32)
+                          voice_over_all=round(float(rms(self.v, on) - rms(bed * g + fx * gf, on)), 1))
+        return (self.v + bed * g + fx * gf).astype(np.float32)
 
     def master(self, path, lufs=-16.0, peak=-1.2, **kw):
         a = self.render(**kw)
