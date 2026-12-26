@@ -1,0 +1,343 @@
+"""Sound helpers: original synthesised effects, a mixer that keeps the voice clear,
+and mastering to the channel's level (-16 LUFS, peaks under -1 dBTP).
+
+    mix = Mix(58.0)
+    mix.voice(take.audio)
+    mix.bed(drone(58, 45), -4)
+    for t in walk.contacts(x_at, 3, 7): mix.fx(footstep("wood"), t, -10)
+    mix.silence(41.2, 42.0)                 # everything but the voice drops out
+    mix.fx(impact(), 42.0, -3)
+    print(mix.master("audio.wav"))
+All sounds are mono float32 at 48 kHz, peak about 1. dB values are relative to that.
+"""
+import subprocess
+import numpy as np
+import soundfile as sf
+from scipy.signal import butter, sosfilt, sosfiltfilt, fftconvolve, resample_poly
+
+SR = 48000
+_n = lambda s: max(1, int(s * SR))
+db = lambda v: 10 ** (v / 20)
+_rng = lambda seed: np.random.default_rng(seed)
+
+
+def _t(dur):
+    return np.arange(_n(dur)) / SR
+
+
+def norm(a, peak=1.0):
+    return (a / (np.max(np.abs(a)) + 1e-9) * peak).astype(np.float32)
+
+
+def filt(a, lo=None, hi=None, order=2):
+    """Band, high (lo only) or low (hi only) pass."""
+    if lo and hi:
+        s = butter(order, [lo, hi], "band", fs=SR, output="sos")
+    elif lo:
+        s = butter(order, lo, "high", fs=SR, output="sos")
+    else:
+        s = butter(order, hi, "low", fs=SR, output="sos")
+    return sosfilt(s, a).astype(np.float32)
+
+
+def resample(a, src, dst):
+    from math import gcd
+    g = gcd(int(src), int(dst))
+    return a if src == dst else resample_poly(a, dst // g, src // g).astype(np.float32)
+
+
+def fade(a, i=.01, o=.05):
+    a = a.copy()
+    i, o = min(_n(i), len(a)), min(_n(o), len(a))
+    a[:i] *= np.linspace(0, 1, i)
+    a[-o:] *= np.linspace(1, 0, o)
+    return a
+
+
+def noise(dur, seed=0, color=0):
+    """color 0 white, 1 pink, 2 brown."""
+    n = _n(dur)
+    x = _rng(seed).standard_normal(n)
+    if color:
+        X = np.fft.rfft(x)
+        f = np.fft.rfftfreq(n, 1 / SR)
+        X *= 1 / np.maximum(f, 20) ** (color / 2)
+        x = np.fft.irfft(X, n)
+    return norm(x)
+
+
+def _slow(dur, rate, seed, lo=0, hi=1):
+    """Smooth random curve, for gusts and movement."""
+    k = int(dur * rate) + 4
+    p = _rng(seed).random(k)
+    return (lo + (hi - lo) * np.interp(np.arange(_n(dur)) / SR * rate, np.arange(k), p)).astype(np.float32)
+
+
+# ---------- processing ----------
+def compress(a, thresh=-20, ratio=2.6, makeup=2.5):
+    env = np.sqrt(sosfiltfilt(butter(1, 18, "low", fs=SR, output="sos"), a.astype(np.float64) ** 2).clip(1e-9))
+    over = np.maximum(20 * np.log10(env) - thresh, 0)
+    return (a * db(-over * (1 - 1 / ratio) + makeup)).astype(np.float32)
+
+
+def room(a, wet=.10, size=.35, seed=1, damp=5200):
+    n = _n(size)
+    ir = _rng(seed).standard_normal(n) * np.exp(-6.5 * np.arange(n) / n)
+    ir = filt(ir, 180, damp)
+    ir[:_n(.008)] = 0
+    ir /= np.sqrt(np.sum(ir ** 2)) + 1e-9
+    return (a + wet * fftconvolve(a, ir)[:len(a)]).astype(np.float32)
+
+
+def phone(a):
+    b = filt(a, 320, 3300, 3)
+    return (np.tanh(b * 3.2) / 2.4 + noise(len(a) / SR + .01, 4)[:len(a)] * .004).astype(np.float32)
+
+
+def radio(a):
+    return (np.tanh(filt(a, 420, 2600, 3) * 6) / 3 + filt(noise(len(a) / SR + .01, 5)[:len(a)], 700, 4000) * .02).astype(np.float32)
+
+
+def whisper(a, seed=6):
+    """Breath noise that follows the voice, over a thinned copy of it."""
+    env = np.sqrt(sosfiltfilt(butter(1, 28, "low", fs=SR, output="sos"), a.astype(np.float64) ** 2).clip(0))
+    return (filt(noise(len(a) / SR + .01, seed)[:len(a)], 1400, 9000) * env * 2.2 + filt(a, 700) * .35).astype(np.float32)
+
+
+FX = {"phone": phone, "radio": radio, "whisper": whisper,
+      "far": lambda a: room(filt(a, 250, 2600), .7, 1.6) * .6,
+      "door": lambda a: room(filt(a, hi=1100, order=3), .25, .5) * .9}
+
+
+# ---------- beds ----------
+def drone(dur, root=48, seed=1, dark=420):
+    """Slow uneasy pad: detuned partials with a minor second rubbing underneath."""
+    t, r = _t(dur), _rng(seed)
+    out = np.zeros(len(t))
+    for m, a in ((1, 1), (1.006, .8), (2.0, .45), (2.119, .22), (3.01, .2), (.5, .7)):
+        out += a * np.sin(2 * np.pi * root * m * t + r.random() * 6 + 1.5 * _slow(dur, .2, seed + int(m * 100)))
+    out = out * _slow(dur, .25, seed + 7, .55, 1) + filt(noise(dur, seed, 2), hi=dark) * .5
+    return fade(norm(out), 1.2, 1.2)
+
+
+def wind(dur, seed=2, howl=.5):
+    b = noise(dur, seed, 1)
+    g = _slow(dur, .45, seed, .25, 1)
+    out = filt(b, 120, 700) * g + howl * filt(b, 480, 620, 2) * _slow(dur, .6, seed + 1) ** 2 * 3
+    return fade(norm(out), .8, .8)
+
+
+def rain(dur, seed=3, roof=False):
+    out = filt(noise(dur, seed), 900, 9000) * .5
+    r = _rng(seed)
+    for _ in range(int(dur * (45 if roof else 22))):        # single drops keep it from being hiss
+        i = r.integers(0, len(out) - 2000)
+        d = np.sin(2 * np.pi * r.uniform(500, 1400 if roof else 3200) * np.arange(1200) / SR) * np.exp(-np.arange(1200) / 170)
+        out[i:i + 1200] += d * r.uniform(.2, 1.1)
+    return fade(norm(out), .6, .6)
+
+
+def hum(dur, f=60, seed=4):
+    t = _t(dur)
+    out = sum(a * np.sin(2 * np.pi * f * k * t) for k, a in ((1, .5), (2, 1), (4, .4), (6, .22), (9, .1)))
+    return fade(norm(out * _slow(dur, 3, seed, .85, 1)), .1, .1)
+
+
+def heartbeat(dur, bpm=72, bpm_end=None):
+    out = np.zeros(_n(dur + .5))
+    t = .05
+    while t < dur:
+        for off, a in ((0, 1), (.17, .65)):
+            x = _t(.22)
+            b = np.sin(2 * np.pi * (52 * x + 26 * (1 - np.exp(-x * 28)) / 28 * 4)) * np.exp(-x * 17) * a
+            i = _n(t + off)
+            out[i:i + len(b)] += b[:len(out) - i]
+        t += 60 / (bpm + ((bpm_end or bpm) - bpm) * t / dur)
+    return norm(out[:_n(dur)])
+
+
+# ---------- single sounds ----------
+def footstep(surface="wood", seed=0):
+    """wood, stone, gravel, snow, wet, grass, metal. Vary seed for every step."""
+    r = _rng(seed + 100)
+    d = .32
+    t = _t(d)
+    v = r.uniform(.9, 1.1)
+    n = r.standard_normal(len(t))
+    thud = np.sin(2 * np.pi * 78 * v * t) * np.exp(-t * 34)
+    if surface in ("gravel", "snow", "grass", "wet"):
+        grains = np.zeros(len(t))
+        for _ in range({"gravel": 26, "snow": 60, "grass": 30, "wet": 18}[surface]):
+            i = int(r.beta(1.6, 3.5) * (len(t) - 700))
+            grains[i:i + 600] += r.standard_normal(600) * np.exp(-np.arange(600) / r.uniform(30, 170)) * r.uniform(.2, 1)
+        band = {"gravel": (900, 6500), "snow": (500, 3000), "grass": (1200, 7000), "wet": (350, 2600)}[surface]
+        out = filt(grains, *band) * 1.4 + thud * .45
+    else:
+        band, dec = {"wood": ((140, 1100), 40), "stone": ((600, 4200), 75), "metal": ((700, 5200), 22)}[surface]
+        out = thud * .9 + filt(n * np.exp(-t * dec), *band)
+        if surface == "wood":
+            out += np.sin(2 * np.pi * 176 * v * t) * np.exp(-t * 26) * .4
+        if surface == "metal":
+            out += sum(np.sin(2 * np.pi * f * v * t) * np.exp(-t * 11) * .22 for f in (412, 911, 1530))
+        heel = _n(.055)                                     # heel, then toe
+        out[heel:] += out[:-heel].copy() * .4
+    return fade(norm(out) * r.uniform(.8, 1), .001, .06)
+
+
+def knock(seed=0, hollow=True):
+    t = _t(.35)
+    v = _rng(seed).uniform(.95, 1.05)
+    out = sum(a * np.sin(2 * np.pi * f * v * t) * np.exp(-t * d) for f, a, d in ((118, 1, 22), (246, .6, 30), (521, .3, 48)))
+    out += filt(noise(.35, seed), 300, 2400) * np.exp(-t * 120) * .9
+    return room(norm(out), .35 if hollow else .1, .5)
+
+
+def creak(dur=1.1, seed=1):
+    """Door or floorboard: stick-slip clicks through a wooden resonance."""
+    out, t, r = np.zeros(_n(dur) + 3000), 0, _rng(seed)
+    f = _slow(dur + 1, 5, seed, 55, 190)
+    while t < dur - .02:
+        i = _n(t)
+        out[i:i + 500] += r.standard_normal(500) * np.exp(-np.arange(500) / 40) * r.uniform(.5, 1)
+        t += 1 / f[i] * r.uniform(.9, 1.1)
+    out = out[:_n(dur)]
+    y = filt(out, 380, 560) * 2 + filt(out, 980, 1300) * 1.3 + filt(out, 2100, 2700) * .6
+    return fade(norm(y * np.sin(np.pi * np.linspace(0, 1, len(y))) ** .6), .02, .1)
+
+
+def impact(dur=2.2, seed=2):
+    """Low hit for a reveal. Weight, not volume."""
+    t = _t(dur)
+    out = np.sin(2 * np.pi * (38 * t + 9 * (1 - np.exp(-t * 14)))) * np.exp(-t * 2.4)
+    out += filt(noise(dur, seed, 1), 60, 900) * np.exp(-t * 9) * .8
+    return room(fade(norm(np.tanh(out * 1.6)), .001, .4), .4, 1.4)
+
+
+def riser(dur=2.0, seed=3):
+    t = _t(dur)
+    k = t / dur
+    out = filt(noise(dur, seed, 1), 300, 5000) * k ** 3 + .5 * np.sin(2 * np.pi * (90 * t + 120 * t ** 2 / dur)) * k ** 2
+    return fade(norm(out), .05, .01)
+
+
+def sting(dur=1.6, seed=4):
+    """Bowed-metal cluster for a wrong detail."""
+    t, r = _t(dur), _rng(seed)
+    out = sum(np.sin(2 * np.pi * f * t + 3 * np.sin(2 * np.pi * r.uniform(3, 6) * t)) for f in (587, 622, 659, 1244, 1319))
+    return room(fade(norm(out * np.exp(-t * 1.7) * np.minimum(t / .04, 1)), .005, .3), .5, 1.5)
+
+
+def breath(dur=1.3, inhale=True, seed=5):
+    k = np.linspace(0, 1, _n(dur))
+    env = np.sin(np.pi * (k ** (.8 if inhale else 1.5))) ** 1.5
+    return norm(filt(noise(dur, seed), 700 if inhale else 350, 5200 if inhale else 2600) * env)
+
+
+def latch(seed=6):
+    out = np.zeros(_n(.3))
+    for at, f, a in ((0, 2100, .6), (.055, 1300, 1)):
+        t = _t(.12)
+        i = _n(at)
+        c = (np.sin(2 * np.pi * f * t) + .6 * np.sin(2 * np.pi * f * 1.51 * t)) * np.exp(-t * 95) + noise(.12, seed) * np.exp(-t * 260)
+        out[i:i + len(c)] += c * a
+    return norm(out)
+
+
+def slam(seed=7):
+    t = _t(.9)
+    out = np.sin(2 * np.pi * 64 * t) * np.exp(-t * 11) + filt(noise(.9, seed), 90, 1800) * np.exp(-t * 26) * 1.3
+    return room(norm(out), .5, .9)
+
+
+def static(dur, seed=8):
+    return fade(norm(filt(noise(dur, seed), 500, 8000) * _slow(dur, 11, seed, .3, 1)), .01, .03)
+
+
+def ding(f=2093):
+    t = _t(1.4)
+    return norm(sum(a * np.sin(2 * np.pi * f * m * t) * np.exp(-t * d) for m, a, d in ((1, 1, 3.5), (2.76, .5, 6), (5.4, .25, 10))))
+
+
+# ---------- mixing ----------
+class Mix:
+    def __init__(self, dur):
+        self.n, self.dur = _n(dur), dur
+        self.v, self.b, self.f = (np.zeros(self.n, np.float32) for _ in range(3))
+        self.quiet = []
+
+    def _add(self, bus, a, at, gain):
+        i = _n(at) if at > 0 else 0
+        if i >= self.n:
+            return
+        a = a[:self.n - i]
+        bus[i:i + len(a)] += a * db(gain)
+
+    def voice(self, a, at=0.0, gain=0.0):
+        self._add(self.v, a, at, gain)
+
+    def bed(self, a, gain=-6.0, at=0.0):
+        """Ambience and music. It ducks under the voice."""
+        self._add(self.b, a, at, gain)
+
+    def fx(self, a, at, gain=-6.0):
+        """Sounds tied to the picture. They duck a little."""
+        self._add(self.f, a, at, gain)
+
+    def silence(self, t0, t1, f=.05):
+        self.quiet.append((t0, t1, f))
+
+    def render(self, voice_over_bed=11.0):
+        """Mix with the voice held voice_over_bed dB above the bed while it speaks."""
+        env = np.sqrt(sosfiltfilt(butter(1, 5, "low", fs=SR, output="sos"), self.v.astype(np.float64) ** 2).clip(0))
+        talk = np.clip(env / .03, 0, 1).astype(np.float32)
+        on = talk > .5
+        rms = lambda a, m: 20 * np.log10(np.sqrt(np.mean(a[m] ** 2)) + 1e-9) if m.any() else -90.0
+        bed = self.b * (1 - .45 * talk)
+        if on.any() and np.abs(self.b).max() > 0:
+            bed *= db(rms(self.v, on) - voice_over_bed - rms(bed, on))
+        fx = self.f * (1 - .25 * talk)
+        g = np.ones(self.n, np.float32)
+        for t0, t1, f in self.quiet:
+            t = np.arange(self.n) / SR
+            g *= 1 - np.clip((t - t0) / f, 0, 1) * np.clip((t1 - t) / .02, 0, 1)
+        self.stats = dict(voice_over_bed=round(float(rms(self.v, on) - rms(bed * g, on)), 1),
+                          voice_over_all=round(float(rms(self.v, on) - rms((bed + fx) * g, on)), 1))
+        return (self.v + (bed + fx) * g).astype(np.float32)
+
+    def master(self, path, lufs=-16.0, peak=-1.2, **kw):
+        a = self.render(**kw)
+        a = filt(a, 28)
+        for _ in range(3):                                  # loudness, then peaks, then check
+            a = limit(a * db(np.clip(lufs - loudness(a)["lufs"], -40, 40)), peak)
+        stereo = np.stack([a, a], 1)
+        w = filt(self.b, 300)                               # slight width on the bed only
+        d = _n(.011)
+        side = np.concatenate([np.zeros(d, np.float32), w[:-d]]) * .03
+        stereo[:, 0] += side
+        stereo[:, 1] -= side
+        sf.write(path, np.clip(stereo, -1, 1), SR, subtype="PCM_24")
+        return {**loudness(path), **self.stats}
+
+
+def limit(a, ceiling=-1.2):
+    """Look-ahead limiter. The ceiling is set for true peak with a small margin."""
+    from scipy.ndimage import maximum_filter1d, uniform_filter1d
+    c = db(ceiling - .3)
+    up = np.abs(resample_poly(a, 4, 1))[:len(a) * 4].reshape(-1, 4).max(1)
+    need = np.minimum(1, c / np.maximum(up, 1e-9))
+    w = _n(.004)
+    g = -maximum_filter1d(-need, 2 * w + 1)
+    return (a * uniform_filter1d(g, w)).astype(np.float32)
+
+
+def loudness(x):
+    """Integrated loudness and true peak of an array or any audio or video file."""
+    tail = ["-af", "ebur128=peak=true", "-f", "null", "-"]
+    if isinstance(x, np.ndarray):
+        p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-"] + tail,
+                           input=np.repeat(x.astype("<f4"), 2).tobytes(), capture_output=True)
+    else:
+        p = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(x), "-vn"] + tail, capture_output=True)
+    s = p.stderr.decode(errors="ignore").split("Summary:")[-1]
+    get = lambda k: float(s.split(k)[1].split()[0])
+    return dict(lufs=get("I:"), lra=get("LRA:"), peak=get("Peak:"))
