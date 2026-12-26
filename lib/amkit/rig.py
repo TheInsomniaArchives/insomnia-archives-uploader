@@ -10,7 +10,7 @@ yaw turns the body: 0 faces the viewer, 90 faces screen right, -90 screen left,
 """
 import math
 from dataclasses import dataclass, field, replace
-from .core import (shape, line, lerp, clamp, shade, mix, rot, tube_sides, ellipse_pts, Light, INK,
+from .core import (FPS, wobble, shape, line, lerp, clamp, shade, mix, rot, tube_sides, ellipse_pts, Light, INK,
                    path, hexc)
 from .hands import draw_hand, SIDE
 from .face import draw_head, Expr
@@ -86,6 +86,8 @@ class Pose:
     legR: Leg = field(default_factory=Leg)
     expr: Expr = field(default_factory=Expr)
     draw_legs: bool = True
+    hem: tuple = (0, 0)             # swing of a coat or dress and of the hair; Figure.flow sets them
+    hair: tuple = (0, 0)
 
 
 def ik(a, target, l1, l2, side):
@@ -230,6 +232,50 @@ class Figure:
             a.pose = "relaxed"
         return a
 
+    def flow(self, pose_at, t, wind=0, gust=.5, back=1.6):
+        """The pose at t with coat, dress and long hair trailing its movement.
+
+        pose_at(t) returns the Pose. The last `back` seconds are replayed each time, so any
+        frame can be drawn on its own. wind is in head heights, + blows to screen right."""
+        dt, n = 1 / FPS, int(back * FPS)
+        rows = {}
+
+        def at(u):
+            i = round(u * FPS)
+            if i not in rows:
+                q = pose_at(i / FPS)
+                J = self.solve(q)
+                hy = q.yaw if q.head_yaw is None else q.head_yaw
+                rows[i] = (J["hip"][0] / J["hd"], J["head"][0] / J["hd"], math.radians(hy), J["head_roll"])
+            return rows[i]
+
+        now = pose_at(t)
+        a, b = at(0), at(dt)
+        path_ = []
+        for i in range(n + 1):
+            u = t - (n - i) * dt
+            path_.append(at(u) if u > 0 else tuple(x + (y - x) * u / dt for x, y in zip(a, b))[:2] + a[2:])   # already moving at the cut
+
+        def spring(track, w, drag, damp=.32):
+            v0 = (track[1] - track[0]) / dt
+            x, v = track[0] - drag * v0, v0
+            for i in range(1, len(track)):
+                va = (track[i] - track[i - 1]) / dt
+                blow = wind * (1 + gust * wobble(t - (n - i) * dt, 41, 1.3))
+                for _ in range(2):
+                    acc = w * w * (track[i] - drag * va + blow - x) - 2 * damp * w * (v - va)
+                    v += acc * dt / 2
+                    x += v * dt / 2
+            return clamp(x - track[-1], -.7, .7)
+
+        hip = [r[0] for r in path_]
+        turned = [r[1] + .22 * math.sin(r[2]) for r in path_]       # hair is flung by a head turn too
+        soft = lambda s: .55 * math.tanh(s / .55)
+        now.hem = (soft(spring(hip, 8.5, .035)) * .5, soft(spring(hip, 5.5, .05)) * .6)
+        fall = clamp(math.sin(path_[-1][3]), -.5, .5)               # and hangs straight down when the head leans
+        now.hair = (soft(spring(turned, 9, .03)) * .5 + fall * .8, soft(spring(turned, 6, .045)) * .5)
+        return now
+
     def grip_x(self, pose, hand, prop_xy):
         """Hip x that puts a hand exactly on a prop, for a pose built around it."""
         J = self.solve(replace(pose))
@@ -316,15 +362,26 @@ class Figure:
         if long:
             ln = 1.75 if lk.top_style == "coat" else 2.0
             kx = (J["knL"][0] + J["knR"][0]) / 2 - hp[0]
+            kx = math.copysign(max(0, abs(kx) - .22 * hd), kx)   # a standing knee does not push the skirt
             sp = abs(J["knL"][0] - J["knR"][0]) / hd * .42
             flare = lerp(.86, .62, slim) + sp
             bot = [(hp[0] + kx * .6 + flare * hd, hp[1] + ln * hd), (hp[0] + kx * .6, hp[1] + (ln + .05) * hd),
                    (hp[0] + kx * .6 - flare * hd, hp[1] + ln * hd)]
+            if any(p.hem):                                  # let the skirt trail: a little at the thigh, most at the hem
+                s1, s2 = p.hem[0] * hd, p.hem[1] * hd
+                mid = lambda sg: (hp[0] + kx * .3 + sg * lerp(w_hp, flare, .55) * hd + s1 * .55, hp[1] + ln * .55 * hd)
+                up = min(.3 * hd, abs(s1 + s2) * .22)
+                bot = [mid(1)] + [(x + s1 + s2, y - up * (1.3 if (x - hp[0]) * (s1 + s2) > 0 else .5)) for x, y in bot] + [mid(-1)]
         else:
             bot = [A(hp, 0, w_hp * .9, hem), A(hp, 0, 0, hem + .04), A(hp, 0, -w_hp * .9, hem)]
         pts = R + bot + L[::-1]
         shape(ctx, pts, lk.top, ink, lt, depth * 1.7)
         fold, th = shade(lk.top, .55), ink * .6
+        if long:                                            # skirt folds follow the swing
+            e = (p.hem[0] + p.hem[1]) * hd
+            for x in (-.45, .05, .5):
+                line(ctx, [(hp[0] + x * w_hp * hd, hp[1] + .45 * hd), (hp[0] + kx * .3 + x * flare * .85 * hd + e * .3, hp[1] + ln * .62 * hd),
+                           (hp[0] + kx * .6 + x * flare * hd + e * .92, hp[1] + (ln - .12) * hd - abs(e) * .2)], th, fold, .7)
         if J["back"]:
             line(ctx, [A(nk, hu, 0, .3), A(hp, 0, 0, .1)], th, fold, .4)
             return
@@ -364,7 +421,7 @@ class Figure:
     def _head(self, ctx, p, J, lt, ink):
         hy = p.yaw if p.head_yaw is None else p.head_yaw
         draw_head(ctx, J["head"], J["hd"], (hy + 180) % 360 - 180, self.look, p.expr, lt, ink,
-                  roll=J["head_roll"], tilt=p.head_tilt)
+                  roll=J["head_roll"], tilt=p.head_tilt, sway=p.hair)
 
     def _arm(self, ctx, p, J, k, lt, ink, depth, dim=1):
         lk, hd, a = self.look, J["hd"], getattr(p, k)

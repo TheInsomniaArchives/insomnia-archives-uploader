@@ -168,11 +168,12 @@ def s_run(c, t):
     T = 7.1 + t
     world(c, CAM4, t, T, swell=3)
     with CAM4.view(c, t):
-        p = Pose(ground=GROUND + 40, height=820, yaw=-90, expr=PRESETS["terrified"], head_yaw=-90)
-        x = RUN_X(t)
-        run.apply(p, x, face=-1)
-        fx.contact_shadow(c, x, GROUND + 40, 150, .35)
-        f = Figure(TESS, "Tess"); f.draw(c, p, MOON); probes["run"](f, t)
+        def at(u):                              # the pose as a function of time, so the hair can trail it
+            return run.apply(Pose(ground=GROUND + 40, height=820, yaw=-90, expr=PRESETS["terrified"], head_yaw=-90), RUN_X(u), face=-1)
+        fx.contact_shadow(c, RUN_X(t), GROUND + 40, 150, .35)
+        f = Figure(TESS, "Tess")
+        p = f.flow(at, t)
+        f.draw(c, p, MOON); probes["run"](f, t)
     fx.fog(c, T, density=.34, top=1250, bottom=1920, speed=60, seed=2)
 
 

@@ -27,6 +27,7 @@ Look at `tests/stills/` to see every hand, face, gait and pose.
 | `rig` | `Look` (a character's fixed design), `Pose`, `Arm`, `Leg`, `Figure.draw`, `Figure.reach`, two-bone `ik` |
 | `hands` | poses `open flat claw relaxed cupped reach point pinch plate grip tool phone fist`, back and palm views |
 | `gait` | `Walk Run Sneak Shuffle` (side and front views), `stand kneel sit crouch flinch`, `contacts` for footstep sounds |
+| `turn` | the turning head: `draw_head` blends front, three-quarter, profile and back, for every hair style |
 | `face` | 14 `PRESETS`, `acting` (keyed emotions, blinks, eye darts, speech), `breathing`, mouth shapes |
 | `camera` | `Camera` keys, `push`, `pan`, `crash`, `shake`, handheld drift, parallax `view(depth)`, `blur`, `rack`, `cut`, `whip` |
 | `fx` | seamless `fog`, `rain`, `dust`, `flicker`, `contact_shadow`, `light_mask`, `finish` (grade, vignette, grain) |
@@ -48,6 +49,10 @@ Look at `tests/stills/` to see every hand, face, gait and pose.
   planted. `amount` 0 to 1 eases into and out of a stop. Pass `arms="L"` to leave the right arm free.
 - **Acting.** Key emotions with `acting(t, [(0, "uneasy"), (1.2, "terrified", .15)], talk=words)`.
   Always pass `breathing(t, fear)`. Let the eyes move first, then the head, then the body.
+- **Head turns.** Animate `Pose.head_yaw` with `ramp` over .25 to .5 s. Any angle from -180 to 180 is drawn, so a
+  slow look over the shoulder works. Eyes first (`gaze`), then the head, then `yaw` on the body.
+- **Coats, dresses, long hair.** Write the shot's pose as a function and draw `figure.flow(pose_at, t, wind=0)`
+  instead of the pose. The cloth and hair trail, swing past and settle. Any single frame can still be drawn alone.
 - **Depth.** Draw static layers once at import, wider than the frame, and place them with `cam.view(ctx, t, depth)`.
 - **Check in this order:** `stills` and `hand_sheet` before rendering, `Probe.report()` on every figure,
   `qc.video` on the finished file. Then watch it. The checks find mechanical faults, not dull shots.
@@ -68,6 +73,7 @@ Do not commit episode-specific scenes, videos or the voice model. This repositor
 
 ## Known limits
 
-- Bodies are 2D: a turn between front and profile snaps at about 58 degrees of head yaw. Cut or whip on it.
-- Long coats and dresses do not swing on their own yet. Hair does not move in wind yet.
+- Heads turn smoothly but bodies do not: arms and feet switch between front and side at about 27 degrees of `yaw`.
+  Turn the head on a still body, or cut or whip on a body turn.
+- A dropped hood, a bun and short hair do not sway. Hair is drawn over the shoulders, not blocked by them.
 - Two people touching (a hug, a struggle) needs hand targets worked out for that shot.
