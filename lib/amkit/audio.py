@@ -258,6 +258,35 @@ def ding(f=2093):
     return norm(sum(a * np.sin(2 * np.pi * f * m * t) * np.exp(-t * d) for m, a, d in ((1, 1, 3.5), (2.76, .5, 6), (5.4, .25, 10))))
 
 
+def ice_crack(dur=1.5, rate=9.0, seed=9, ring=1.0):
+    """Thin ice popping and cracking: clicks, a falling 'pew' ring, a soft thump.
+    rate: pops a second. Use for frozen ponds, lake ice, cracking glass sheets."""
+    r = _rng(seed)
+    out = np.zeros(_n(dur) + _n(.6))
+    t = 0.0
+    while t < dur:
+        i = _n(t)
+        tt = _t(.35)
+        a = r.uniform(.3, 1)
+        f0, f1 = r.uniform(2600, 4200), r.uniform(500, 900)
+        ph = 2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-tt * r.uniform(14, 30))) / SR
+        pew = np.sin(ph) * np.exp(-tt * r.uniform(9, 16)) * ring * .5
+        click = noise(.35, int(r.integers(1_000_000)))[:len(tt)] * np.exp(-tt * 380)
+        thump = np.sin(2 * np.pi * r.uniform(60, 110) * tt) * np.exp(-tt * 30) * .5
+        out[i:i + len(tt)] += (pew + click + thump) * a
+        t += r.exponential(1 / rate)
+    out = out[:_n(dur)]
+    return room(fade(norm(filt(out, 40, 9000)), .002, .1), .25, .9)
+
+
+def scrape(dur=2.0, seed=10, grit=1.0):
+    """Stone dragged over mud or gravel: low grinding noise with stick-slip judder."""
+    r = _rng(seed)
+    judder = _slow(dur, 18, seed, .3, 1) * (1 + .5 * np.sign(np.sin(2 * np.pi * r.uniform(9, 14) * _t(dur))))
+    out = filt(noise(dur, seed, 1), 70, 900) * judder + filt(noise(dur, seed + 1), 1500, 5000) * _slow(dur, 25, seed + 2, 0, .25) * grit
+    return fade(norm(out), .15, .3)
+
+
 # ---------- mixing ----------
 class Mix:
     def __init__(self, dur):
