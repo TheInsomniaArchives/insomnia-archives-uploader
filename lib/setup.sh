@@ -4,7 +4,7 @@
 set -euo pipefail
 KK="${1:-/tmp/kk}"
 PIP="pip install --break-system-packages -q --root-user-action=ignore"
-$PIP cairocffi opencv-python-headless numpy scipy soundfile kokoro-onnx onnx spacy addict regex
+$PIP cairocffi opencv-python-headless numpy scipy soundfile kokoro-onnx onnx spacy addict regex librosa   # librosa: Line(semitones=)
 $PIP --no-deps num2words misaki          # their other requirements are not needed
 python3 -c "import en_core_web_sm" 2>/dev/null || \
   $PIP https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

@@ -150,3 +150,44 @@ def finish(surf, t, light=None, vig=.55, grain=3.6, gain=1.0):
         g3 = cv2.merge([g[oy:oy + H, ox:ox + W]] * 3)
         out = cv2.addWeighted(out, 1, g3, 1, -128)
     return out
+
+
+class CastShadow:
+    """Long shadows from a low light: each figure's silhouette is sheared onto the floor.
+    Works at quarter size, so it is cheap enough for every frame.
+
+        sh = CastShadow()
+        sh.figure(fig, pose, (dx, dy))     # screen offset of the head's shadow from the feet
+        sh.shapes(lambda c: ...)           # extra black shapes already on the floor (a dropped prop's shadow)
+        sh.apply(ctx, strength=.85)        # darkens what is drawn so far; draw the figures after it
+    Use it inside the same camera view() as the floor so the shadow moves with it."""
+    def __init__(self):
+        self.a = np.zeros((H // 4, W // 4), np.float32)
+
+    def _alpha(self, draw):
+        import cairocffi as cairo
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, W // 4, H // 4)
+        q = cairo.Context(s); q.scale(.25, .25)
+        draw(q)
+        return np.ndarray((H // 4, W // 4, 4), np.uint8, s.get_data())[:, :, 3].astype(np.float32) / 255
+
+    def figure(self, fig, pose, offset):
+        """offset: (dx, dy) px from the feet to where the head's shadow lands (dy > 0 is toward the viewer)."""
+        al = self._alpha(lambda q: fig.draw(q, pose))
+        gy, h = pose.ground, pose.height
+        ax, ay = offset[0] / h, offset[1] / h
+        M = np.float32([[1, -ax, gy * ax * .25], [0, -ay, (gy + gy * ay) * .25]])
+        M[0, 2], M[1, 2] = gy * ax * .25, (gy + gy * ay) * .25
+        self.a = np.maximum(self.a, cv2.warpAffine(al, M, (W // 4, H // 4), flags=cv2.INTER_LINEAR))
+
+    def shapes(self, draw):
+        self.a = np.maximum(self.a, self._alpha(draw))
+
+    def apply(self, ctx, strength=.85, soft=1.0, color=(.01, 0, .01)):
+        a = cv2.resize(cv2.GaussianBlur(self.a, (0, 0), soft) * strength, (W, H), interpolation=cv2.INTER_LINEAR)
+        m = np.zeros((H, W, 4), np.uint8)
+        m[:, :, 3] = (np.clip(a, 0, 1) * 255).astype(np.uint8)
+        ctx.save(); ctx.identity_matrix()
+        ctx.set_source_rgb(*color)
+        ctx.mask_surface(from_np(m), 0, 0)
+        ctx.restore()

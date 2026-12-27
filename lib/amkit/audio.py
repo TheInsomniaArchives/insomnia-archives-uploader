@@ -158,7 +158,7 @@ def heartbeat(dur, bpm=72, bpm_end=None):
 
 # ---------- single sounds ----------
 def footstep(surface="wood", seed=0):
-    """wood, stone, gravel, snow, wet, grass, metal. Vary seed for every step."""
+    """wood, stone, gravel, snow, wet, grass, metal, rubber (a running track). Vary seed for every step."""
     r = _rng(seed + 100)
     d = .32
     t = _t(d)
@@ -173,7 +173,8 @@ def footstep(surface="wood", seed=0):
         band = {"gravel": (900, 6500), "snow": (500, 3000), "grass": (1200, 7000), "wet": (350, 2600)}[surface]
         out = filt(grains, *band) * 1.4 + thud * .45
     else:
-        band, dec = {"wood": ((140, 1100), 40), "stone": ((600, 4200), 75), "metal": ((700, 5200), 22)}[surface]
+        band, dec = {"wood": ((140, 1100), 40), "stone": ((600, 4200), 75), "metal": ((700, 5200), 22),
+                     "rubber": ((180, 1400), 70)}[surface]
         out = thud * .9 + filt(n * np.exp(-t * dec), *band)
         if surface == "wood":
             out += np.sin(2 * np.pi * 176 * v * t) * np.exp(-t * 26) * .4
@@ -426,6 +427,62 @@ def typewriter(seed=22, bell=False):
     if bell:
         out = np.concatenate([out, ding(2600)[:_n(.9)] * .5])
     return norm(out).astype(np.float32)
+
+def clink(seed=23, hollow=1.0):
+    """A hollow aluminium tube (relay baton, pipe) hitting a hard floor: a click and an inharmonic ring."""
+    r = _rng(seed)
+    t = _t(.9)
+    v = r.uniform(.96, 1.04)
+    ring = sum(a * np.sin(2 * np.pi * f * v * t + r.uniform(0, 6)) * np.exp(-t * d)
+               for f, a, d in ((1180, 1, 9), (3240, .55, 14), (5950, .3, 22), (8300, .15, 30)))
+    click = filt(r.standard_normal(len(t)) * np.exp(-t * 300), 1500, 9000)
+    return fade(norm(ring * hollow * .6 + click), .0005, .2)
+
+
+def slap(seed=24):
+    """Two palms meeting, a relay handoff or a clap: a dry broadband crack with a little body."""
+    r = _rng(seed)
+    t = _t(.25)
+    crack = filt(r.standard_normal(len(t)) * np.exp(-t * 160), 700, 7000)
+    body = np.sin(2 * np.pi * 190 * t) * np.exp(-t * 45) * .5
+    return fade(norm(crack + body), .0003, .08)
+
+
+def breaker(seed=25):
+    """A heavy electrical lever thrown: a metal clunk, a click, a short relay buzz."""
+    r = _rng(seed)
+    t = _t(.7)
+    clunk = np.sin(2 * np.pi * 95 * t) * np.exp(-t * 18) + filt(r.standard_normal(len(t)) * np.exp(-t * 60), 300, 3000) * .6
+    clunk += sum(np.sin(2 * np.pi * f * t) * np.exp(-t * 25) * .2 for f in (640, 1330))
+    buzz = np.sign(np.sin(2 * np.pi * 120 * t)) * np.exp(-((t - .08) / .05) ** 2) * .25
+    return fade(norm(clunk + filt(buzz, 200, 4000)), .0005, .2)
+
+
+def whistle(dur=.7, seed=26, f=3050):
+    """A coach's pea whistle: a bright tone with a fast trill and breath."""
+    r = _rng(seed)
+    t = _t(dur)
+    trill = .5 + .5 * np.sin(2 * np.pi * 26 * t)
+    ph = 2 * np.pi * np.cumsum(f * (1 + .03 * trill)) / SR
+    tone = np.sin(ph) * (.55 + .45 * trill) + .2 * np.sin(2 * ph)
+    breath_ = filt(r.standard_normal(len(t)), 2000, 8000) * .15
+    env = np.clip(t / .03, 0, 1) * np.clip((dur - t) / .08, 0, 1)
+    return norm((tone + breath_) * env)
+
+
+def skitter(dur=2.0, rate=14.0, seed=27, speedup=1.0):
+    """Many soft fingertips pattering across a floor; rate in taps a second, speedup multiplies it by the end."""
+    r = _rng(seed)
+    out = np.zeros(_n(dur))
+    t = 0.0
+    while t < dur - .05:
+        i = _n(t)
+        n = _n(.03)
+        tap = filt(r.standard_normal(n) * np.exp(-np.arange(n) / r.uniform(40, 120)), 400, 3500) * r.uniform(.3, 1)
+        out[i:i + n] += tap[:len(out) - i]
+        t += 1 / (rate * (1 + (speedup - 1) * t / dur)) * r.uniform(.6, 1.4)
+    return norm(out)
+
 
 class Mix:
     def __init__(self, dur):
