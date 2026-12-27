@@ -29,13 +29,16 @@ class Look:
     eyes: tuple = (.30, .42, .45)
     brow_w: float = 1.0
     top: tuple = (.24, .35, .30)
-    top_style: str = "shirt"        # shirt, jacket, hoodie, coat, dress
+    top_style: str = "shirt"        # shirt, jacket, hoodie, coat, dress, tutu (short bell skirt, legs in tights)
     under: tuple = (.82, .80, .74)  # collar or tee under an open jacket
-    sleeves: str = "long"           # long, short
+    sleeves: str = "long"           # long, short, none (bare arms and a strapless top)
     legs: tuple = (.17, .20, .28)
     shoes: tuple = (.16, .12, .11)
     build: float = 1.0              # shoulder and torso width
     age: float = 0.0                # 0 to 1: face lines, slight stoop
+    mole: tuple = None              # (x, y) in head units on the front view, + x is the character's left (screen right)
+    lips: tuple = None              # lipstick colour, or None for the skin's own
+    liner: bool = False             # winged eyeliner (stage makeup)
 
 
 @dataclass
@@ -345,7 +348,7 @@ class Figure:
         nk, ch, hp, la, hu = J["neck"], J["chest"], J["hip"], J["lean"], J["hun"]
         b = lk.build
         br = p.breath * .018
-        long = lk.top_style in ("coat", "dress")
+        long = lk.top_style in ("coat", "dress", "tutu")
         w_sh = lerp(.90, .44, slim) * b
         w_ch = lerp(.76, .50, slim) * b + br
         w_wa = lerp(.63, .40, slim) * b
@@ -360,11 +363,13 @@ class Figure:
         L = [A(nk, hu, -.22, .02), A(nk, hu, -w_sh * .58, .07 + sr), A(nk, hu, -w_sh * (.97 if so < .45 else bk), .32 + sr),
              A(ch, la, -w_ch * bk, -.18), A(ch, la, -w_wa * bk, .72), A(hp, la * .5, -w_hp * (bk if so > .45 else 1), hem - .12)]
         if long:
-            ln = 1.75 if lk.top_style == "coat" else 2.0
+            ln = {"coat": 1.75, "tutu": 1.15}.get(lk.top_style, 2.0)
             kx = (J["knL"][0] + J["knR"][0]) / 2 - hp[0]
             kx = math.copysign(max(0, abs(kx) - .22 * hd), kx)   # a standing knee does not push the skirt
             sp = abs(J["knL"][0] - J["knR"][0]) / hd * .42
             flare = lerp(.86, .62, slim) + sp
+            if lk.top_style == "tutu":
+                flare = lerp(1.45, 1.05, slim) + sp * .5
             bot = [(hp[0] + kx * .6 + flare * hd, hp[1] + ln * hd), (hp[0] + kx * .6, hp[1] + (ln + .05) * hd),
                    (hp[0] + kx * .6 - flare * hd, hp[1] + ln * hd)]
             if any(p.hem):                                  # let the skirt trail: a little at the thigh, most at the hem
@@ -375,7 +380,29 @@ class Figure:
         else:
             bot = [A(hp, 0, w_hp * .9, hem), A(hp, 0, 0, hem + .04), A(hp, 0, -w_hp * .9, hem)]
         pts = R + bot + L[::-1]
-        shape(ctx, pts, lk.top, ink, lt, depth * 1.7)
+        if lk.sleeves == "none":                            # strapless: skin above the bodice line
+            shape(ctx, pts, lk.skin, ink, lt, depth * 1.7)
+            a, b = A(ch, la, -1.6, -.40), A(ch, la, 1.6, -.40)
+            dn = rot((0, 4 * hd), la)
+            ctx.save()
+            ctx.move_to(*a); ctx.curve_to(*A(ch, la, -.5, -.30), *A(ch, la, .5, -.30), *b)
+            ctx.line_to(b[0] + dn[0], b[1] + dn[1]); ctx.line_to(a[0] + dn[0], a[1] + dn[1]); ctx.close_path()
+            ctx.clip()
+            shape(ctx, pts, lk.top, ink, lt, depth * 1.7)
+            ctx.restore()
+            if not J["back"]:
+                w = w_ch * (.98 if so < .45 else 1)
+                line(ctx, [A(ch, la, -w, -.36), A(ch, la, -w * .5, -.33), A(ch, la, 0, -.28), A(ch, la, w * .5, -.33), A(ch, la, w, -.36)], ink * .8)
+        else:
+            shape(ctx, pts, lk.top, ink, lt, depth * 1.7)
+        if lk.top_style == "tutu":                          # net layers: a scalloped hem under the outer one
+            hy = hp[1] + ln * hd
+            for row, (dy, sc) in enumerate(((.02, 1.0), (-.10, .92))):
+                n = 9
+                for i in range(n):
+                    x0 = hp[0] - flare * hd * sc + 2 * flare * hd * sc * i / n
+                    x1 = x0 + 2 * flare * hd * sc / n
+                    line(ctx, [(x0, hy + dy * hd), ((x0 + x1) / 2, hy + (dy + .07) * hd), (x1, hy + dy * hd)], ink * .5, shade(lk.top, .72), .8)
         fold, th = shade(lk.top, .55), ink * .6
         if long:                                            # skirt folds follow the swing
             e = (p.hem[0] + p.hem[1]) * hd
@@ -442,6 +469,15 @@ class Figure:
         e = (math.cos(math.atan2(wr[1] - el[1], wr[0] - el[0])), math.sin(math.atan2(wr[1] - el[1], wr[0] - el[0])))
         w0, w1, w2 = .46 * hd * lk.build ** .5, .335 * hd, .20 * hd
         short = lk.sleeves == "short"
+        if lk.sleeves == "none":                            # bare arm from the shoulder
+            l, r = tube_sides([sh, el, (wr[0] + e[0] * .03 * hd, wr[1] + e[1] * .03 * hd)], (w0 * .74, .27 * hd, w2 * .98))
+            shape(ctx, l + r[::-1], skin, 0, lt, depth * .55, smooth=False)
+            body = J["chest"]
+            outer, inner = (l, r) if abs(l[2][0] - body[0]) > abs(r[2][0] - body[0]) else (r, l)
+            line(ctx, outer, ink)
+            line(ctx, [lerp2(inner[0], inner[1], .6)] + inner[1:], ink)
+            draw_hand(ctx, wr, fa, hs, a.pose, k, view, skin, ink * .85, lt, a.prop, curl, a.prop_r)
+            return
         # bare forearm runs a little into the palm so skin joins skin
         if short:
             l, r = tube_sides([lerp2(sh, el, .5), el, (wr[0] + e[0] * .03 * hd, wr[1] + e[1] * .03 * hd)],
@@ -501,7 +537,7 @@ class Figure:
         g = getattr(p, "leg" + k)
         col = shade(lk.legs, dim) if dim < 1 else lk.legs
         shoe = shade(lk.shoes, dim) if dim < 1 else lk.shoes
-        bare = lk.top_style == "dress"
+        bare = lk.top_style == "dress"                       # a tutu keeps lk.legs: tights
         if bare:
             col = shade(lk.skin, .9 * dim)
         # shoe first, so the trouser hem sits over the ankle

@@ -5,8 +5,9 @@ from amkit.face import *
 from amkit.rig import Look
 from test_rig import CAST
 
-HEADS_ = CAST + [Look(hair_style="bob", hair=(.5, .4, .2), glasses=(.1, .1, .12)), Look(hair_style="buzz", glasses=(.5, .2, .1))]
-MOODS = ["neutral", "afraid", "uneasy", "suspicious", "shocked", "wrong_smile", "sad", "terrified"]
+HEADS_ = CAST + [Look(hair_style="bob", hair=(.5, .4, .2), glasses=(.1, .1, .12)), Look(hair_style="buzz", glasses=(.5, .2, .1)),
+          Look(hair_style="ponytail", hair=(.24, .15, .10), mole=(.15, .09), lips=(.7, .1, .14), liner=True)]
+MOODS = ["neutral", "afraid", "uneasy", "suspicious", "shocked", "wrong_smile", "sad", "terrified", "calm"]
 
 
 def head(ctx, i, yaw, x, y, hd, ink):

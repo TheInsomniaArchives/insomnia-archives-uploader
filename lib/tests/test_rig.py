@@ -32,3 +32,13 @@ if __name__ == "__main__":
     tight.R = Arm(target=(J["shR"][0] + 30, J["shR"][1] + 40), pose="flat", hand_angle=10)
     Figure(CAST[0]).draw(c2, tight, lt)
     save(s, "rig.jpg")
+    # stage looks: a low ponytail with face-framing strands and a mole; a dancer in a strapless tutu with lipstick and liner
+    LOOKS = [Look(hair_style="ponytail", hair=(.24, .15, .10), top=(.22, .22, .24), top_style="hoodie", mole=(.15, .09)),
+             Look(hair_style="bun", hair=(.24, .15, .10), top=(.94, .93, .90), top_style="tutu", sleeves="none", legs=(.93, .74, .72),
+                  shoes=(.95, .72, .70), lips=(.72, .10, .14), liner=True, mole=(.15, .09))]
+    s3, c3 = surface(1800, 1300); c3.set_source_rgb(.2, .22, .28); c3.paint()
+    for i, lk in enumerate(LOOKS):
+        for j, yaw in enumerate((0, 40, 90, 180)):
+            f = Figure(lk); f.draw(c3, Pose(x=120 + i * 880 + j * 215, ground=1250, height=1100, yaw=yaw, expr=PRESETS["uneasy"]), lt)
+            for m in f.problems: print(m)
+    save(s3, "looks.jpg")

@@ -14,6 +14,7 @@ FALLS = ("bob", "long", "hood")             # styles with a strand on each side 
 # ---------------------------------------------------------------- outlines
 def front_hair(st):
     """(outer, inner) of the hair, hood or cap seen from the front."""
+    st = "bun" if st == "ponytail" else st                  # pulled back the same way; the tail is drawn in _back_mass
     if st == "hood":
         return ([(-.38, .66), (-.50, .10), (-.47, -.30), (-.25, -.56), (0, -.63), (.25, -.56), (.47, -.30), (.50, .10), (.38, .66)],
                 [(.10, .66), (.33, .30), (.37, -.10), (.28, -.34), (0, -.42), (-.28, -.34), (-.37, -.10), (-.33, .30), (-.10, .66)])
@@ -34,6 +35,7 @@ def front_hair(st):
 
 def side_hair(st):
     """The same in profile, facing right. outer runs from the nape over the crown to the forehead."""
+    st = "bun" if st == "ponytail" else st
     if st == "hood":
         return ([(-.20, .72), (-.46, .50), (-.52, .10), (-.50, -.28), (-.30, -.55), (.02, -.60), (.24, -.46)],
                 [(.16, -.33), (.0, -.18), (-.08, .10), (.02, .42), (.14, .68)])
@@ -228,7 +230,7 @@ def draw_turned(ctx, hd, yaw, lk, e, lt, ink, tl, sway=(0, 0)):
         path(ctx, S(out))                                  # the mouth stays inside the face
         ctx.clip()
         ctx.translate(off * hd, 0)
-        _mouth_turned(ctx, S, k, q, dy, j, e, ink, sk)
+        _mouth_turned(ctx, S, k, q, dy, j, e, ink, sk, lk.lips)
         ctx.restore()
 
     # ----- hair and what sits on top -----
@@ -273,6 +275,14 @@ def _back_mass(ctx, S, hd, k, m, q, lk, lt, ink, sway):
                   [7, 0, 1, 3], [30, 24, 24, 30])
         pts = [(lerp(x - .05 * q * (1 - k), (x + .21) * .85, m), y * (1 - .06 * m)) for x, y in _mixed(A, B, k)]
         _blob(ctx, S(hang(pts, sway)), shade(lk.hair, lerp(.75, .8, k)), ink, lt, hd * .06)
+    elif st == "ponytail" and k > .4:                         # a low tail from the nape: behind the neck in front view
+        def tail():
+            x0 = lerp(lerp(-.30, -.40, k), 0, m)
+            dx = lerp(-.06, 0, m)
+            pts = [(x0 - .07, -.02), (x0 + .07, -.02), (x0 + .08 + dx * .5, .30), (x0 + .05 + dx, .62), (x0 + dx, .80), (x0 - .06 + dx, .60), (x0 - .09 + dx * .5, .28)]
+            _blob(ctx, S(hang(pts, sway)), shade(lk.hair, .85), ink, lt, hd * .04)
+            shape(ctx, S(hang([(x0 - .075, .0), (x0 + .075, .0), (x0 + .07, .06), (x0 - .07, .06)], sway)), (.12, .10, .12), ink * .6)
+        _fade(ctx, (k - .4) / .15, tail)
     elif st == "bun" and m < .4:
         a0, a1 = math.atan2(-.58, -q * .12), math.atan2(-.20, -.45)     # round the skull, not through it
         a, r = lerp(a0, a1, k), lerp(.58, .49, k)
@@ -332,6 +342,13 @@ def _face(ctx, P, S, hd, k, q, dy, j, fx, lk, e, lt, ink):
         from .face import _drop
         for a, b in (((.27, -.24), (.40, -.24)), ((-.30, -.10), (.12, -.12)), ((.31, .09), (.42, .09))):
             _drop(ctx, P(lerp(a[0] - q * .05, b[0], k), lerp(a[1], b[1], k)), hd * .022, .75)
+    if lk.mole and k < .6:
+        mxx = lerp(fx(lk.mole[0]), .30 if lk.mole[0] < 0 else .5, k)
+        ctx.save()
+        ctx.arc(*P(mxx, lk.mole[1] + dy), hd * .013, 0, 7)
+        ctx.set_source_rgba(*shade(sk, .3), clamp(1 - k / .6))
+        ctx.fill()
+        ctx.restore()
     if e.tears > .2:
         for x in (nx, fxx):
             line(ctx, [P(x, eye_y + .07), P(x + .005, eye_y + .07 + .15 * e.tears)], hd * .014, (.8, .9, 1), .7)
@@ -397,10 +414,15 @@ def _nose(ctx, P, S, hd, k, q, dy, sk, ink):
     line(ctx, S(_mixed(a, far, ease((k - .05) / .28))), ink * lerp(.8, 1, k), mix(shade(sk, .38), INK, ease(k * 1.4)))
 
 
-def _mouth_turned(ctx, S, k, q, dy, j, e, ink, sk):
+def _mouth_turned(ctx, S, k, q, dy, j, e, ink, sk, lips=None):
     mx, my = q * .19, .285 + dy * .8
     w, mw = (.115 + .05 * e.wide) * (1 - .15 * q), .10 + .03 * e.wide
     cy = -e.corner * .06
+    if lips:                                                # painted lips, front and side outlines blended
+        o = .035 + e.open * .125 if e.open >= .05 else 0
+        F = [(mx - w, my + cy), (mx - w * .5, my - .035 - o * .34), (mx, my - .022 - o * .3), (mx + w * .5, my - .035 - o * .34), (mx + w, my + cy), (mx + w * .55, my + .045 + o * .8), (mx, my + .055 + o), (mx - w * .55, my + .045 + o * .8)]
+        R = [(.335 - mw, .265), (.335 - mw * .6, .245), (.32, .235), (.35, .245), (.36, .262), (.355, .29 + o * .5), (.33, .30 + o * .6), (.335 - mw * .7, .285)]
+        shape(ctx, S(_mixed(F, R, k)), lips, 0, boil=.4)
     if e.open < .05:
         F = [(mx - w, my + cy), (mx - w * .45, my + .004), (mx, my + .008), (mx + w * .45, my + .004), (mx + w, my + cy)]
         R = [(.335 - mw, .268 - e.corner * .03), (.335 - mw * .75, .270), (.335 - mw * .5, .268), (.335 - mw * .2, .264), (.335, .262)]

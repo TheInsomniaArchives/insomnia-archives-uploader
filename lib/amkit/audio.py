@@ -319,6 +319,57 @@ def paper_slide(dur=1.0, seed=13):
     """Paper slid across a floor or table: a soft, bright shuffle."""
     return fade(norm(filt(noise(dur, seed, 1), 1200, 7000) * _slow(dur, 14, seed, .4, 1)), .06, .2)
 
+def applause(dur, rate=14.0, seed=14, muffled=0.0):
+    """A crowd clapping: many short claps at random. muffled 0..1 puts it behind a curtain or wall."""
+    r = _rng(seed)
+    out = np.zeros(_n(dur) + 2000, np.float32)
+    for _ in range(int(dur * rate * 12)):
+        i = r.integers(0, _n(dur))
+        L = int(r.integers(300, 900))
+        out[i:i + L] += r.standard_normal(L) * np.exp(-np.arange(L) / r.uniform(60, 160)) * r.uniform(.3, 1)
+    out = filt(out[:_n(dur)], 500, 7000) + filt(noise(dur, seed + 1, 1), 300, 3000) * .25
+    if muffled:
+        out = filt(out, hi=6000 + (700 - 6000) * muffled, order=3) * (1 - .3 * muffled)
+    return fade(norm(out), .3, .6)
+
+
+def twang(f=180, dur=1.2, seed=15):
+    """A taut string plucked or yanked: a bright pitched ring that bends down a little."""
+    t = _t(dur)
+    ph = 2 * np.pi * np.cumsum(f * (1 + .06 * np.exp(-t * 9))) / SR
+    out = sum(a * np.sin(ph * m) * np.exp(-t * (3 + m)) for m, a in ((1, 1), (2, .5), (3, .3), (5, .15)))
+    out += filt(noise(dur, seed), 2000, 8000) * np.exp(-t * 60) * .5
+    return fade(norm(out), .001, .2)
+
+
+def snip(seed=16):
+    """Scissors closing through a cord: a metal scrape and a sharp click."""
+    t = _t(.25)
+    sc = filt(noise(.25, seed), 2500, 9000) * np.exp(-((t - .05) / .04) ** 2) * .6
+    k = np.zeros(len(t))
+    i, tt = _n(.09), _t(.08)
+    k[i:i + len(tt)] = (np.sin(2 * np.pi * 3100 * tt) + .7 * np.sin(2 * np.pi * 4700 * tt)) * np.exp(-tt * 70)
+    return fade(norm(sc + k), .001, .05)
+
+
+def whoosh(dur=.6, seed=17, lo=200, hi=2500):
+    """Something fast through the air: a filtered noise swell."""
+    k = np.linspace(0, 1, _n(dur))
+    return fade(norm(filt(noise(dur, seed, 1), lo, hi) * np.sin(np.pi * k ** .7) ** 2), .01, .05)
+
+
+def piano(notes, dur, seed=18):
+    """Soft studio piano. notes: [(time, midi note, velocity)]."""
+    out = np.zeros(_n(dur) + _n(4), np.float32)
+    t = _t(4)
+    for at, m, v in notes:
+        f = 440 * 2 ** ((m - 69) / 12)
+        x = sum(a * np.sin(2 * np.pi * f * h * t) * np.exp(-t * (1.2 + h * .8)) for h, a in ((1, 1), (2, .45), (3, .2), (4, .1)))
+        i = _n(at)
+        out[i:i + len(x)] += x * np.minimum(t / .004, 1) * v
+    return room(fade(norm(out[:_n(dur)]), .01, .5), .25, .8)
+
+
 # ---------- mixing ----------
 class Mix:
     def __init__(self, dur):

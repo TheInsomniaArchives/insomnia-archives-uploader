@@ -25,6 +25,7 @@ class Line:
     gap: float = .32            # silence after the line, seconds
     fx: str = None              # phone, radio, whisper, far, door
     semitones: float = 0        # pitch shift, for children and creatures
+    pause: float = .25          # Kokoro's pause at a full stop inside the line; .12 tightens a two-sentence line
 
 
 @dataclass
@@ -88,7 +89,7 @@ class Voice:
         """One line: (audio at 48 kHz, word times from 0)."""
         first = ln.voice if isinstance(ln.voice, str) else max(ln.voice, key=ln.voice.get)
         ph = self.phonemes(ln.text, say, first.startswith("b"))
-        a, sr, tm = self.k.create_timed(ph, self.style(ln.voice), ln.speed, is_phonemes=True)
+        a, sr, tm = self.k.create_timed(ph, self.style(ln.voice), ln.speed, is_phonemes=True, sentence_pause=ln.pause)
         words = _words(ln.text.split(), tm, len(a) / sr)
         a = resample(np.asarray(a, np.float32), sr, SR)
         if ln.semitones:

@@ -24,16 +24,16 @@ Look at `tests/stills/` to see every hand, face, gait and pose.
 | Module | What it gives you |
 | --- | --- |
 | `core` | `shape`, `line`, `tube_sides`, `Light` (cel shading, optional rim), `glow`, colours, easing, `wobble`, `rnd` |
-| `rig` | `Look` (a character's fixed design), `Pose`, `Arm`, `Leg`, `Figure.draw`, `Figure.reach`, two-bone `ik` |
+| `rig` | `Look` (a character's fixed design: hair styles incl. `ponytail`, `mole`, `lips`, `liner`, tops incl. `tutu`, `sleeves="none"` for strapless), `Pose`, `Arm`, `Leg`, `Figure.draw`, `Figure.reach`, two-bone `ik` |
 | `hands` | poses `open flat claw relaxed cupped reach point pinch plate grip tool phone fist`, back and palm views |
 | `gait` | `Walk Run Sneak Shuffle` (side and front views), `stand kneel sit crouch flinch`, `contacts` for footstep sounds |
 | `turn` | the turning head: `draw_head` blends front, three-quarter, profile and back, for every hair style |
 | `face` | 14 `PRESETS`, `acting` (keyed emotions, blinks, eye darts, speech), `breathing`, mouth shapes |
 | `camera` | `Camera` keys, `push`, `pan`, `crash`, `shake`, handheld drift, parallax `view(depth)`, `blur`, `rack`, `cut`, `whip` |
 | `fx` | seamless `fog`, `rain`, `dust`, `flicker`, `contact_shadow`, `light_mask`, `finish` (grade, vignette, grain) |
-| `voice` | Kokoro with misaki phonemes and real word times; blends, phone, radio, whisper, door |
+| `voice` | Kokoro with misaki phonemes and real word times; blends, phone, radio, whisper, door; `Line.pause` tightens a two-sentence line |
 | `captions` | `Captions`: Anton, red key words, no weak line endings, safe area; `corner_note` for PART 2 TOMORROW |
-| `audio` | beds, footsteps on 7 surfaces, knocks, creaks, impacts, thin-ice cracks, stone scrapes, receipt printers, marker squeaks, paper slides and more; `Mix` with ducking, `silence` (with `keep_fx` to leave one sound in the hush), `master` |
+| `audio` | beds, footsteps on 7 surfaces, knocks, creaks, impacts, thin-ice cracks, stone scrapes, receipt printers, marker squeaks, paper slides, `applause` (with `muffled`), string `twang`, scissors `snip`, `whoosh`, soft `piano` and more; `Mix` with ducking, `silence` (with `keep_fx` to leave one sound in the hush), `master` |
 | `render` | `Shot`, `stills`, parallel `render` (redo one shot with `only=`), `mux` |
 | `qc` | `Probe` (motion faults), `hand_sheet` (every hand close up), `video` (finished file) |
 
@@ -54,6 +54,8 @@ Look at `tests/stills/` to see every hand, face, gait and pose.
 - **Coats, dresses, long hair.** Write the shot's pose as a function and draw `figure.flow(pose_at, t, wind=0)`
   instead of the pose. The cloth and hair trail, swing past and settle. Any single frame can still be drawn alone.
 - **Depth.** Draw static layers once at import, wider than the frame, and place them with `cam.view(ctx, t, depth)`.
+- **Check speech in the finished mix**, not only the raw take: broadband crowd noise or a hit landing on a word can make a recognizer (and a listener) mishear it. Dip crowds under lines and put hits just after their word.
+- **Probes and render workers:** `render` draws in forked processes, so their `Probe`s stay empty in the parent. For `Probe.report()` and `hand_sheet`, draw every third frame once in the main process first.
 - **Check in this order:** `stills` and `hand_sheet` before rendering, `Probe.report()` on every figure,
   `qc.video` on the finished file. Then watch it. The checks find mechanical faults, not dull shots.
 

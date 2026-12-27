@@ -197,6 +197,18 @@ def _front(ctx, hd, q, lk, e, lt, ink, tl, sway):
             line(ctx, [P(fx(sg * .10), .10 + dy), P(fx(sg * .165), .20 + dy * .6)], ink * .5, shade(sk, .5), lk.age)
         for y in (-.27, -.32):
             line(ctx, [P(fx(-.13), y + dy), P(fx(0), y - .012 + dy), P(fx(.13), y + dy)], ink * .4, shade(sk, .5), lk.age * .8)
+    if lk.liner:
+        for sg in (-1, 1):
+            far = 1 - .22 * max(0, sg * q)
+            ex = fx(sg * .165) + sg * .092 * far
+            line(ctx, [P(ex - sg * .01, eye_y + .004), P(ex + sg * .045, eye_y - .035)], ink * 1.0)
+    if lk.mole:
+        mx_, my_ = lk.mole
+        ctx.save()
+        ctx.arc(*P(fx(mx_), my_ + dy), hd * .013, 0, 7)
+        ctx.set_source_rgb(*shade(sk, .3))
+        ctx.fill()
+        ctx.restore()
     # nose
     nx, ny = q * .215, .135 + dy * 1.4
     side = -1 if q >= 0 else 1
@@ -204,7 +216,7 @@ def _front(ctx, hd, q, lk, e, lt, ink, tl, sway):
          ink * .8, shade(sk, .38))
     # mouth
     mx, my = q * .19, .285 + dy * .8
-    _mouth(ctx, P, mx, my, 1 - .15 * abs(q), e, ink, sk, lk.beard is not None)
+    _mouth(ctx, P, mx, my, 1 - .15 * abs(q), e, ink, sk, lk.beard is not None, lk.lips)
     if e.sweat > .3:
         for x, y in ((.27, -.24), (-.30, -.10), (.31, .09)):
             _drop(ctx, P(x - q * .05, y), hd * .022, .75)
@@ -258,10 +270,15 @@ def _eye(ctx, c, rx, ry, sg, lk, e, ink, sk):
         line(ctx, [(x - rx * .8, y + top * .95 - ry * .18), (x, y + top - ry * .38), (x + rx * .8, y + top * .95 - ry * .18)], ink * .45, shade(sk, .5), .8)
 
 
-def _mouth(ctx, P, mx, my, sq, e, ink, sk, beard):
+def _mouth(ctx, P, mx, my, sq, e, ink, sk, beard, lips=None):
     w = (.115 + .05 * e.wide) * sq
     cy = -e.corner * .06
     lip = shade(mix(sk, (.62, .25, .25), .45), .85)
+    if lips:                                                    # painted lips under the mouth line
+        o = .035 + e.open * .125 if e.open >= .05 else 0
+        shape(ctx, [P(mx - w * 1.02, my + cy), P(mx - w * .5, my - .03 - o * .34), P(mx, my - .02 - o * .3), P(mx + w * .5, my - .03 - o * .34),
+                    P(mx + w * 1.02, my + cy), P(mx + w * .55, my + .03 + o * .75), P(mx, my + .035 + o * .95), P(mx - w * .55, my + .03 + o * .75)], lips, 0, boil=.4)
+        lip = lips
     if e.open < .05:
         line(ctx, [P(mx - w, my + cy), P(mx - w * .45, my + .004), P(mx, my + .008), P(mx + w * .45, my + .004), P(mx + w, my + cy)], ink, shade(sk, .22))
         line(ctx, [P(mx - w * .4, my + .045), P(mx + w * .4, my + .045)], ink * .5, shade(sk, .5), .7)
@@ -325,3 +342,9 @@ def hair_front(ctx, hd, q, lk, lt, ink, sway):
     if st not in ("buzz", "hood", "cap"):
         for x in (-.24, -.12, .06, .2):
             line(ctx, [X(x * .5, -.50), X(x, -.44), X(x * 1.3, -.34)], ink * .5, shade(lk.hair, 1.25), .6)
+    if st == "ponytail":                                        # loose strands framing the face
+        for sg in (-1, 1):
+            pts = [X(sg * .30, -.36), X(sg * .37, -.18), X(sg * .375, .05), X(sg * .35, .26)]
+            pts = [(x + sway[0] * hd * .3 * i / 3, y) for i, (x, y) in enumerate(pts)]
+            line(ctx, pts, hd * .035, INK)
+            line(ctx, pts, hd * .022, lk.hair)
