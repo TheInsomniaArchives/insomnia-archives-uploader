@@ -371,6 +371,62 @@ def piano(notes, dur, seed=18):
 
 
 # ---------- mixing ----------
+
+def surf(dur, seed=19, rate=.11, calm=0.0):
+    """Waves on a shore or rocks: slow swells that break into a hiss and drain back.
+    rate: waves per second (about .08 to .15). calm 0..1 softens it to lapping water."""
+    r = _rng(seed)
+    t = _t(dur)
+    env = np.zeros(len(t))
+    k = -r.uniform(1, 4)            # a wave is already breaking at the start
+    while k < dur + 2:
+        s = (t - k) * rate
+        s = np.maximum(s, 0)
+        env += s ** .35 * np.exp(-s * 3.2) * r.uniform(.6, 1)
+        k += r.uniform(.7, 1.3) / rate
+    body = filt(noise(dur, seed, 1), 90, 1400) * env
+    hiss = filt(noise(dur, seed + 1), 1800, 9000) * np.clip(env - .25, 0, None) * (1.4 - calm)
+    lap = filt(noise(dur, seed + 2, 1), 200, 900) * _slow(dur, 1.6, seed + 3, .1, 1) ** 3 * calm
+    return norm(fade(body + hiss + lap * 2, .8, .8))
+
+
+def foghorn(dur=3.2, f=92, seed=20):
+    """Distant diaphone fog signal: a low reedy blast with a falling grunt at the end. Use at -12 dB or lower."""
+    t = _t(dur)
+    pitch = f * (1 - .18 * np.clip((t - dur * .82) / (dur * .18), 0, 1))
+    ph = 2 * np.pi * np.cumsum(pitch) / SR
+    tone = sum(np.sin(ph * k) / k ** .7 for k in range(1, 9))
+    env = np.clip(t / .25, 0, 1) * np.clip((dur - t) / .4, 0, 1)
+    out = filt(tone * env, 50, 900)
+    return norm(room(norm(out), .9, 2.2, seed), .9)
+
+
+def gull(seed=21, calls=3):
+    """A herring gull's falling cry, repeated: shores, harbours, dawn over water."""
+    r = _rng(seed)
+    parts = []
+    for i in range(calls):
+        d = r.uniform(.28, .45)
+        t = _t(d)
+        f = r.uniform(1500, 1800) * (1 - .35 * t / d) + 120 * np.sin(2 * np.pi * 28 * t)
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        v = (np.sin(ph) + .5 * np.sin(2 * ph) + .25 * np.sin(3 * ph)) * np.sin(np.pi * t / d) ** .6
+        parts += [v, np.zeros(_n(r.uniform(.08, .2)))]
+    out = np.concatenate(parts)
+    return norm(room(norm(filt(out, 600, 7000)), .35, .9, seed), .9)
+
+
+def typewriter(seed=22, bell=False):
+    """One typewriter key strike (sharp clack plus the type bar's ring); bell=True adds the end-of-line ding."""
+    r = _rng(seed)
+    n = _n(.12)
+    clack = filt(noise(.12, seed), 1200, 7000) * np.exp(-np.arange(n) / (SR * .006))
+    thud = np.sin(2 * np.pi * r.uniform(170, 220) * np.arange(n) / SR) * np.exp(-np.arange(n) / (SR * .02))
+    out = clack + .6 * thud
+    if bell:
+        out = np.concatenate([out, ding(2600)[:_n(.9)] * .5])
+    return norm(out).astype(np.float32)
+
 class Mix:
     def __init__(self, dur):
         self.n, self.dur = _n(dur), dur
