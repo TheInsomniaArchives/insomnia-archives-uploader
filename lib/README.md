@@ -33,7 +33,7 @@ Look at `tests/stills/` to see every hand, face, gait and pose.
 | `fx` | seamless `fog`, `rain`, `dust`, `flicker`, `contact_shadow`, `light_mask`, `finish` (grade, vignette, grain) |
 | `voice` | Kokoro with misaki phonemes and real word times; blends, phone, radio, whisper, door; `Line.pause` tightens a two-sentence line |
 | `captions` | `Captions`: Anton, red key words, no weak line endings, safe area; `corner_note` for PART 2 TOMORROW |
-| `audio` | beds, footsteps on 7 surfaces, knocks, creaks, impacts, thin-ice cracks, stone scrapes, receipt printers, marker squeaks, paper slides, `applause` (with `muffled`), string `twang`, scissors `snip`, `whoosh`, soft `piano` and more; `Mix` with ducking, `silence` (with `keep_fx` to leave one sound in the hush), `master` |
+| `audio` | beds, footsteps on 7 surfaces, knocks, creaks, impacts, thin-ice cracks, stone scrapes, receipt printers, marker squeaks, paper slides, `applause` (with `muffled`), string `twang`, scissors `snip`, `whoosh`, soft `piano`, shore `surf` (with `calm` for lapping), a distant `foghorn`, a `gull`, a `typewriter` key and more; `Mix` with ducking, `silence` (with `keep_fx` to leave one sound in the hush), `master` |
 | `render` | `Shot`, `stills`, parallel `render` (redo one shot with `only=`), `mux` |
 | `qc` | `Probe` (motion faults), `hand_sheet` (every hand close up), `video` (finished file) |
 
