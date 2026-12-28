@@ -507,6 +507,40 @@ def rollup(dur=1.2, seed=29):
     return norm((norm(rum) + clat) * env)
 
 
+
+def tear(dur=.7, seed=30):
+    """Cloth ripping: dense crackle over a hiss. Short (.2 s) for tugs, long (.9 s) for a coat torn away."""
+    r = _rng(seed)
+    n = _n(dur)
+    clicks = np.zeros(n)
+    for _ in range(int(dur * 260)):
+        k = int(r.beta(1.2, 2.5) * max(1, n - 400))
+        clicks[k:k + 300] += r.standard_normal(300)[:len(clicks[k:k + 300])] * np.exp(-np.arange(len(clicks[k:k + 300])) / 40) * r.uniform(.3, 1)
+    body = filt(r.standard_normal(n), 1500, 7000) * np.exp(-np.arange(n) / (SR * dur * .5)) * .5
+    return fade(norm(filt(clicks, 900, 9000) + body), .002, .1).astype(np.float32)
+
+
+def bell(dur=5.0, f=196, seed=31):
+    """One toll of a church bell (inharmonic partials, long decay, a little room)."""
+    t = _t(dur)
+    parts = [(.5, 1, 1.2), (1, .8, 2.2), (1.19, .5, 2.6), (1.5, .4, 3), (2, .35, 3.4), (2.74, .2, 4), (3.0, .15, 4.4)]
+    a = sum(g * np.sin(2 * np.pi * f * m * t) * np.exp(-t * d / 2.2) for m, g, d in parts) * np.minimum(1, t / .004)
+    return room(norm(a).astype(np.float32), .35)
+
+
+def murmur(dur, voices=7, seed=32):
+    """A crowd praying or whispering under its breath, no words. As a bed it can cut dead for a reveal."""
+    r = _rng(seed)
+    n = _n(dur)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    for v in range(voices):
+        x = filt(r.standard_normal(n), 250 + 60 * v, 900 + 80 * v)
+        env = (.5 + .5 * np.sin(2 * np.pi * (3.2 + r.uniform(-.6, .8)) * t + r.uniform(0, 6))) ** 2
+        phrase = (.5 + .5 * np.sin(2 * np.pi * r.uniform(.12, .25) * t + r.uniform(0, 6))) ** 1.5
+        out += x * env * phrase
+    return norm(filt(out, 180, 1600)).astype(np.float32)
+
 class Mix:
     def __init__(self, dur):
         self.n, self.dur = _n(dur), dur
