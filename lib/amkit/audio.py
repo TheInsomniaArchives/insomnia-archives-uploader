@@ -484,6 +484,29 @@ def skitter(dur=2.0, rate=14.0, seed=27, speedup=1.0):
     return norm(out)
 
 
+def ratchet(dur=1.0, rate=9.0, seed=28, speedup=1.0):
+    """A roll-up door's pawl clicking (or any ratchet): hard short ticks; speedup > 1 makes them run faster,
+    for a door creeping shut on its own."""
+    r = np.random.default_rng(seed)
+    out, t = np.zeros(_n(dur), np.float32), 0.0
+    while t < dur - .03:
+        i, k = _n(t), _n(.012)
+        tick = filt(r.standard_normal(k) * np.exp(-np.arange(k) / 60), 1800, 7000) * r.uniform(.6, 1)
+        body = np.sin(2 * np.pi * r.uniform(900, 1300) * np.arange(k) / SR) * np.exp(-np.arange(k) / 90) * .5
+        out[i:i + k] += (tick + body)[:len(out) - i]
+        t += 1 / (rate * (1 + (speedup - 1) * t / dur)) * r.uniform(.85, 1.15)
+    return norm(out)
+
+
+def rollup(dur=1.2, seed=29):
+    """A roll-up (truck or garage) door moving: slat clatter over a low metal rumble. Follow it with slam()."""
+    rum = filt(noise(dur, seed, 1), 40, 260) * .7
+    clat = ratchet(dur, 16, seed) * .5
+    n = _n(dur)
+    env = np.minimum(1, np.arange(n) / _n(.05)) * np.minimum(1, (n - np.arange(n)) / _n(.08))
+    return norm((norm(rum) + clat) * env)
+
+
 class Mix:
     def __init__(self, dur):
         self.n, self.dur = _n(dur), dur
