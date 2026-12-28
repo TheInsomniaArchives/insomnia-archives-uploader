@@ -158,6 +158,7 @@ class CastShadow:
 
         sh = CastShadow()
         sh.figure(fig, pose, (dx, dy))     # screen offset of the head's shadow from the feet
+        sh.figure_quad(fig, pose, src, dst)  # or a perspective mapping, for shadows toward the camera
         sh.shapes(lambda c: ...)           # extra black shapes already on the floor (a dropped prop's shadow)
         sh.apply(ctx, strength=.85)        # darkens what is drawn so far; draw the figures after it
     Use it inside the same camera view() as the floor so the shadow moves with it."""
@@ -179,6 +180,20 @@ class CastShadow:
         M = np.float32([[1, -ax, gy * ax * .25], [0, -ay, (gy + gy * ay) * .25]])
         M[0, 2], M[1, 2] = gy * ax * .25, (gy + gy * ay) * .25
         self.a = np.maximum(self.a, cv2.warpAffine(al, M, (W // 4, H // 4), flags=cv2.INTER_LINEAR))
+
+    def figure_quad(self, fig, pose, src, dst):
+        """Perspective version of figure(): src is four screen points around the figure (feet left, feet right,
+        head right, head left) and dst where they land on the floor. Use it when the shadow runs toward or away
+        from the camera, so it widens with perspective instead of thinning into a line."""
+        import cairocffi as cairo
+        pad = H // 4                                   # the figure may be cut off by the frame: draw it whole
+        w, h = W // 4 + 2 * pad, H // 4 + 2 * pad
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        q = cairo.Context(s); q.translate(pad, pad); q.scale(.25, .25)
+        fig.draw(q, pose)
+        al = np.ndarray((h, w, 4), np.uint8, s.get_data())[:, :, 3].astype(np.float32) / 255
+        M = cv2.getPerspectiveTransform(np.float32(src) * .25 + pad, np.float32(dst) * .25)
+        self.a = np.maximum(self.a, cv2.warpPerspective(al, M, (W // 4, H // 4), flags=cv2.INTER_LINEAR))
 
     def shapes(self, draw):
         self.a = np.maximum(self.a, self._alpha(draw))

@@ -18,4 +18,13 @@ if __name__ == "__main__":
     assert sh.a.max() > .9, "no shadow drawn"
     # the shadow must start at the feet: dark pixels just below each figure's ground line
     assert sh.a[1160 // 4: 1200 // 4, 300 // 4: 420 // 4].max() > .5, "shadow detached from the feet"
-    save(s, "shadow.jpg"); print("shadow ok")
+    save(s, "shadow.jpg")
+    # figure_quad: a figure whose head is above the frame still casts its whole shadow toward the camera
+    s2, c2 = surface(); c2.set_source_rgb(.55, .2, .15); c2.paint()
+    q = stand(Pose(x=540, ground=500, height=900, yaw=0)); fq = Figure(CAST[0], "quad")
+    sq = CastShadow()
+    src = [(400, 500), (680, 500), (680, -400), (400, -400)]
+    dst = [(470, 500), (610, 500), (820, 1800), (260, 1800)]
+    sq.figure_quad(fq, q, src, dst); sq.apply(c2, .85); fq.draw(c2, q)
+    assert sq.a[1500 // 4: 1750 // 4, 380 // 4: 700 // 4].max() > .5, "quad shadow lost the part of the figure outside the frame"
+    save(s2, "shadow_quad.jpg"); print("shadow ok")
