@@ -242,3 +242,55 @@ def draw_hand(ctx, wrist, angle, size, pose="relaxed", side="R", view=None,
 
 def sheet_label(pose, side, view):
     return f"{pose} {side} {view}"
+
+
+def draw_mitten(ctx, wrist, angle, size, side="R", view=None, color=(.70, .12, .12), stripe=None,
+                ink=4, light=None, prop=None, grip=False, torn=False, skin=(.86, .66, .52), prop_r=.10):
+    """A knitted mitten instead of a hand (winter scenes). Same frame as draw_hand: angle is the way
+    the fingers point, size the wrist-to-fingertip length. stripe: colour of a band across the back.
+    grip: the mitten curls round prop (drawn between the palm and the curled flap, as in draw_hand).
+    torn: a hole at the tip with a bare fingertip poking out."""
+    view = view or "back"
+    s = thumb_sign(side, view)
+    u = size
+    if light:
+        from .core import Light
+        lx, ly = rot((light.x, light.y), -angle)
+        light = Light(lx, ly, light.shadow)
+    ctx.save()
+    ctx.translate(*wrist)
+    ctx.rotate(angle)
+    P = lambda pts: [(x * u, s * y * u) for x, y in pts]
+    rib = shade(color, .72)
+    thumb = lambda: _capsule(ctx, (.18, s * .15), (.44 if not grip else .36, s * (.33 if not grip else .27)), .16,
+                             color, ink, light, u, taper=.95)
+    if view == "palm" or grip:
+        thumb()
+    if grip:
+        shape(ctx, P([(.08, -.21), (.30, -.23), (.46, -.20), (.50, 0), (.46, .20), (.30, .22), (.08, .21)]), color, ink, light, u * .05)
+        if prop:
+            ctx.save(); ctx.translate(.40 * u, 0); prop(ctx, u); ctx.restore()
+        flap = P([(.30, -.24), (.50, -.25), (.62, -.16), (.65, 0), (.62, .15), (.50, .23), (.32, .22), (.36, 0)])
+        shape(ctx, flap, color, ink, light, u * .05)
+        line(ctx, P([(.52, -.20), (.57, 0), (.52, .18)]), ink * .5, rib, .8)
+    else:
+        body = P([(.08, -.21), (.40, -.235), (.70, -.215), (.87, -.14), (.93, 0), (.87, .13), (.70, .20), (.40, .215), (.10, .20)])
+        shape(ctx, body, color, ink, light, u * .05)
+        if stripe:
+            shape(ctx, P([(.24, -.232), (.33, -.235), (.33, .214), (.24, .21)]), stripe, 0, smooth=False)
+        for k in range(6):                       # knit texture: soft vertical rows
+            y = -.15 + .06 * k
+            line(ctx, P([(.38, y), (.62, y * 1.03), (.80, y * .9)]), ink * .3, shade(color, .82), .55)
+        if torn:
+            shape(ctx, P([(.80, -.11), (.90, -.12), (.94, -.03), (.90, .04), (.80, .03), (.78, -.04)]), shade(color, .45), ink * .6, boil=.4)
+            _capsule(ctx, (.80, -.04 * s), (.99, -.05 * s), .10, skin, ink * .8, light, u, nail=True)
+            for q in (-.12, .04):
+                line(ctx, P([(.79, q), (.75, q + .03 * (1 if q > 0 else -1))]), ink * .5, shade(color, .5), .9)
+        if view != "palm":
+            thumb()
+    cuff = P([(-.07, -.225), (.14, -.23), (.14, .23), (-.07, .225)])
+    shape(ctx, cuff, rib, ink, light, u * .04, smooth=False)
+    for k in range(5):
+        y = -.17 + .085 * k
+        line(ctx, P([(-.05, y), (.12, y)]), ink * .4, shade(rib, .7), .7)
+    ctx.restore()

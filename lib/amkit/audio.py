@@ -612,6 +612,46 @@ def brook(dur, seed=34, size=1.0):
     return fade(norm(out, .8), .3, .3).astype(np.float32)
 
 
+
+def splash(dur=1.6, seed=35, size=1.0):
+    """Something breaking up through water (or falling in): a broadband slap, a spray hiss and
+    falling droplet plinks. size scales weight and length. Use for holes in ice, pools, rivers."""
+    r = _rng(seed)
+    n = _n(dur)
+    t = _t(dur)
+    slap = filt(noise(dur, seed, 1), 120, 3000) * np.exp(-t * 18 / size) * 1.2
+    body = np.sin(2 * np.pi * (70 + 40 * np.exp(-t * 8)) * t) * np.exp(-t * 10 / size) * .6 * size
+    hiss = filt(noise(dur, seed + 1), 1500, 9000) * np.exp(-t * 4 / size) * np.minimum(t / .02, 1) * .45
+    out = slap + body + hiss
+    for _ in range(int(26 * size)):                     # droplets coming back down
+        at = r.uniform(.12, dur * .85)
+        i, f = _n(at), r.uniform(900, 2600)
+        tt = _t(.06)
+        drop = np.sin(2 * np.pi * np.cumsum(f * (1 + 1.2 * tt / .06)) / SR) * np.exp(-tt * 70) * r.uniform(.05, .2)
+        out[i:i + len(drop)] += drop[:max(0, n - i)]
+    return room(fade(norm(out), .001, .3), .2, .7)
+
+
+def slosh(dur, seed=36, busy=1.0):
+    """Water moving round someone treading water: low churning noise with lapping swells."""
+    t = _t(dur)
+    w = filt(noise(dur, seed, 1), 150, 1800) * _slow(dur, 1.6 * busy, seed, .15, 1)
+    w += filt(noise(dur, seed + 1), 1800, 6000) * _slow(dur, 3.5 * busy, seed + 2, 0, .35)
+    return fade(norm(w), .2, .3)
+
+
+def ice_sing(dur=2.5, seed=37, f0=2400, f1=180):
+    """A frozen lake 'singing': a long descending laser-like 'pew' with a boom under it, the sound
+    big ice sheets make as they shift. Eerie and real; use sparsely in a bed."""
+    t = _t(dur)
+    f = f1 + (f0 - f1) * np.exp(-t * 2.2)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    tone = np.sin(ph) * np.exp(-t * 1.6) * np.minimum(t / .01, 1)
+    tone += .35 * np.sin(ph * 1.98 + 1) * np.exp(-t * 2.4)
+    boom = np.sin(2 * np.pi * 42 * t) * np.exp(-t * 3) * .7
+    return room(fade(norm(tone * .6 + boom + filt(noise(dur, seed), 50, 400) * np.exp(-t * 4) * .4), .002, .6), .55, 2.2)
+
+
 class Mix:
     def __init__(self, dur):
         self.n, self.dur = _n(dur), dur

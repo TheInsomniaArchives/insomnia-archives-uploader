@@ -12,7 +12,7 @@ import math
 from dataclasses import dataclass, field, replace
 from .core import (FPS, wobble, shape, line, lerp, clamp, shade, mix, rot, tube_sides, ellipse_pts, Light, INK,
                    path, hexc)
-from .hands import draw_hand, SIDE
+from .hands import draw_hand, draw_mitten, SIDE
 from .face import draw_head, Expr
 
 HEADS = 7.3
@@ -59,6 +59,8 @@ class Arm:
     hand_angle: float = None        # deg on screen, overrides wrist
     curl: int = None                # +1/-1 turns the palm over in side-on hand poses
     front: bool = None              # draw over the torso; None decides from yaw
+    mitten: object = None           # a mitten colour, or (colour, stripe colour): drawn instead of the hand
+    torn: bool = False              # with mitten: a hole at the tip, a fingertip showing
 
 
 @dataclass
@@ -476,7 +478,7 @@ class Figure:
             outer, inner = (l, r) if abs(l[2][0] - body[0]) > abs(r[2][0] - body[0]) else (r, l)
             line(ctx, outer, ink)
             line(ctx, [lerp2(inner[0], inner[1], .6)] + inner[1:], ink)
-            draw_hand(ctx, wr, fa, hs, a.pose, k, view, skin, ink * .85, lt, a.prop, curl, a.prop_r)
+            self._hand(ctx, a, wr, fa, hs, k, view, skin, ink, lt, curl)
             return
         # bare forearm runs a little into the palm so skin joins skin
         if short:
@@ -484,7 +486,7 @@ class Figure:
                               (.28 * hd, .27 * hd, w2 * .98))
             shape(ctx, l + r[::-1], skin, 0, lt, depth * .55, smooth=False)
             line(ctx, l, ink); line(ctx, r, ink)
-        draw_hand(ctx, wr, fa, hs, a.pose, k, view, skin, ink * .85, lt, a.prop, curl, a.prop_r)
+        self._hand(ctx, a, wr, fa, hs, k, view, skin, ink, lt, curl)
         end = lerp2(sh, el, .62) if short else (wr[0] - e[0] * .02 * hd, wr[1] - e[1] * .02 * hd)
         if short:
             l, r = tube_sides([sh, end], (w0, w1 * 1.18))
@@ -530,6 +532,12 @@ class Figure:
                 for q in (-.35, .3):
                     o = rot(v, q)
                     line(ctx, [(el[0] + o[0] * .27 * hd, el[1] + o[1] * .27 * hd), (el[0] + o[0] * .13 * hd, el[1] + o[1] * .13 * hd)], ink * .6, f, .9)
+
+    def _hand(self, ctx, a, wr, fa, hs, k, view, skin, ink, lt, curl):
+        if a.mitten is None:
+            return draw_hand(ctx, wr, fa, hs, a.pose, k, view, skin, ink * .85, lt, a.prop, curl, a.prop_r)
+        col, stripe = (a.mitten if isinstance(a.mitten[0], (tuple, list)) else (a.mitten, None))
+        draw_mitten(ctx, wr, fa, hs, k, view, col, stripe, ink * .85, lt, a.prop, a.pose in ("grip", "fist", "tool"), a.torn, skin, a.prop_r)
 
     def _leg(self, ctx, p, J, k, lt, ink, depth, dim=1):
         lk, hd, so, f = self.look, J["hd"], J["side_on"], J["face"]
