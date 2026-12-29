@@ -541,6 +541,26 @@ def murmur(dur, voices=7, seed=32):
         out += x * env * phrase
     return norm(filt(out, 180, 1600)).astype(np.float32)
 
+def china_tap(seed=0, f=3150, hard=1.0):
+    """A spoon or fingernail tapping a china cup or mug: a tiny click and a bright, fast-dying ring.
+    Lower f (about 2400) and hard for a thick mug tapped with a finger."""
+    r = _rng(seed)
+    t = _t(.8)
+    v = r.uniform(.98, 1.02)
+    ring = sum(a * np.sin(2 * np.pi * f * m * v * t + r.uniform(0, 6)) * np.exp(-t * d) for m, a, d in ((1, 1, 11), (2.32, .45, 18), (4.1, .2, 30)))
+    click = filt(r.standard_normal(len(t)) * np.exp(-t * 900), 2500, 12000)
+    return fade(norm(ring * .7 * hard + click * .5), .0003, .15).astype(np.float32)
+
+
+def engine(dur, seed=0, f=38, rise=.35):
+    """A truck or van engine pulling away: a low firing pulse and rumble whose pitch climbs by `rise`."""
+    t = _t(dur)
+    ph = 2 * np.pi * np.cumsum(f * (1 + rise * np.clip(t / dur, 0, 1))) / SR
+    pulse = np.sign(np.sin(ph)) * .3 + np.sin(ph * 2) * .4
+    rum = filt(noise(dur, seed, 1), 30, 220)
+    return fade(norm(filt(pulse, 30, 400) + norm(rum) * .6), .05, .3).astype(np.float32)
+
+
 class Mix:
     def __init__(self, dur):
         self.n, self.dur = _n(dur), dur
