@@ -104,7 +104,22 @@ def whisper(a, seed=6):
     return (filt(noise(len(a) / SR + .01, seed)[:len(a)], 1400, 9000) * env * 2.2 + filt(a, 700) * .35).astype(np.float32)
 
 
-FX = {"phone": phone, "radio": radio, "whisper": whisper,
+def old_recording(a, seed=7):
+    """An archive interview or old TV/tape recording: narrow band, soft saturation, hiss and
+    sparse crackle. Use for real quoted voices from decades ago (FX key "old")."""
+    b = np.tanh(filt(a, 260, 3600, 2) * 2.2) / 1.6
+    n = len(a)
+    r = _rng(seed)
+    hiss = filt(noise(n / SR + .01, seed)[:n], 2000, 7000) * .006
+    pops = np.zeros(n, np.float32)
+    for i in r.integers(0, n, max(1, int(n / SR * 7))):
+        k = min(n - i, 40)
+        pops[i:i + k] += (r.random() * .12 + .03) * np.exp(-np.arange(k) / 6) * r.choice([-1, 1])
+    wow = 1 + .04 * np.sin(2 * np.pi * .7 * np.arange(n) / SR)
+    return room((b * wow + hiss + filt(pops, 400, 6000)).astype(np.float32), .05, .25)
+
+
+FX = {"phone": phone, "radio": radio, "whisper": whisper, "old": old_recording,
       "far": lambda a: room(filt(a, 250, 2600), .7, 1.6) * .6,
       "door": lambda a: room(filt(a, hi=1100, order=3), .25, .5) * .9}
 
@@ -559,6 +574,42 @@ def engine(dur, seed=0, f=38, rise=.35):
     pulse = np.sign(np.sin(ph)) * .3 + np.sin(ph * 2) * .4
     rum = filt(noise(dur, seed, 1), 30, 220)
     return fade(norm(filt(pulse, 30, 400) + norm(rum) * .6), .05, .3).astype(np.float32)
+
+
+def shutter(seed=33, slow=1.0):
+    """A mechanical camera shutter: a dry spring clack, the blades, a softer return click.
+    slow > 1 stretches the gap, like an old plate camera on a long exposure."""
+    r = _rng(seed)
+    out = np.zeros(_n(.35 * slow + .12), np.float32)
+
+    def click(at, gain, lo, hi, dec):
+        d = _n(.05)
+        c = filt(r.standard_normal(d).astype(np.float32), lo, hi) * np.exp(-np.arange(d) / (SR * dec))
+        i = _n(at)
+        out[i:i + d] += c[:len(out) - i] * gain
+
+    click(0, 1.0, 1200, 9000, .004)
+    click(.012, .35, 3000, 11000, .008)                    # the blades
+    click(.10 * slow, .55, 900, 6500, .005)                # the return
+    return fade(norm(out, .9), .001, .02)
+
+
+def brook(dur, seed=34, size=1.0):
+    """A small stream over stones: steady wash plus random bubbling plinks. size < 1 is a trickle,
+    > 1 a beck with a little waterfall."""
+    r = _rng(seed)
+    wash = filt(noise(dur, seed, 1), 250, 2500 + 1500 * size) * (.55 + .25 * _slow(dur, 1.3, seed + 1))
+    out = norm(wash) * .5
+    t = _t(dur)
+    for _ in range(int(dur * 22 * size)):
+        i = r.integers(0, len(out) - _n(.06))
+        f0 = r.uniform(500, 1600)
+        d = _n(r.uniform(.02, .05))
+        tt = np.arange(d) / SR
+        out[i:i + d] += (np.sin(2 * np.pi * (f0 + 2500 * tt / tt[-1]) * tt) * np.exp(-tt * 70) * r.uniform(.05, .18)).astype(np.float32)
+    if size > 1:
+        out += norm(filt(noise(dur, seed + 2, 0), 1500, 8000)) * .12 * (size - 1)
+    return fade(norm(out, .8), .3, .3).astype(np.float32)
 
 
 class Mix:

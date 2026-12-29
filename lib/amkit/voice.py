@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 from .audio import SR, compress, room, FX, resample
 
+_PUNCT = ".,!?;:\u2026\""     # kept after a word given in say=, so its pause survives
 BLEND_HELP = 'voice can be a name or a blend such as {"am_onyx": .65, "am_michael": .35}'
 
 
@@ -69,7 +70,7 @@ class Voice:
             self.gb = en.G2P(trf=False, british=True, fallback=None)
         g = self.gb if british else self.us
         say = {k.lower(): v for k, v in (say or {}).items()}
-        src = " ".join(f"[{w}](/{say[_bare(w)]}/)" + w[len(w.rstrip(".,!?;:\u2026\"")):] if _bare(w) in say else w for w in text.split())
+        src = " ".join(f"[{w.rstrip(_PUNCT)}](/{say[_bare(w)]}/)" + w[len(w.rstrip(_PUNCT)):] if _bare(w) in say else w for w in text.split())
         try:
             g.fallback = None
             _, toks = g(src)
