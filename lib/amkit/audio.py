@@ -349,6 +349,24 @@ def applause(dur, rate=14.0, seed=14, muffled=0.0):
     return fade(norm(out), .3, .6)
 
 
+def clap(seed=0, people=1, spread=.018, room_wet=.18):
+    """One hand clap, or a crowd clapping in unison (people > 1, each a few ms off the beat):
+    a slow clap you can count, unlike applause. Each palm-on-palm is a short body thump plus a bright crack."""
+    r = _rng(seed + 400)
+    d = .45
+    out = np.zeros(_n(d), np.float32)
+    for k in range(max(1, people)):
+        off = 0 if k == 0 else int(abs(r.normal(0, spread)) * SR)
+        L = int(r.integers(900, 1500))
+        tt = np.arange(L) / SR
+        crack = r.standard_normal(L) * np.exp(-tt * r.uniform(110, 170))
+        body = np.sin(2 * np.pi * r.uniform(170, 260) * tt) * np.exp(-tt * 60) * .6
+        c = filt(crack, r.uniform(700, 1100), r.uniform(3500, 6000)) + body
+        out[off:off + L] += c[:max(0, min(L, len(out) - off))] * r.uniform(.7, 1.0)
+    out = room(norm(out), room_wet, .5)
+    return fade(norm(out)[:_n(d)], .0005, .15)
+
+
 def twang(f=180, dur=1.2, seed=15):
     """A taut string plucked or yanked: a bright pitched ring that bends down a little."""
     t = _t(dur)

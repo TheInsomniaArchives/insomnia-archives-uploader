@@ -42,3 +42,18 @@ if __name__ == "__main__":
             f = Figure(lk); f.draw(c3, Pose(x=120 + i * 880 + j * 215, ground=1250, height=1100, yaw=yaw, expr=PRESETS["uneasy"]), lt)
             for m in f.problems: print(m)
     save(s3, "looks.jpg")
+    # bows: long hair and a bob fall to the floor with hair_fall=1 (left: hair_fall=0 keeps the old look)
+    s4, c4 = surface(2900, 800); c4.set_source_rgb(.2, .22, .28); c4.paint()
+    BOW = [(Look(hair_style="long", hair=(.10, .08, .08), top=(.06, .40, .42), top_style="jacket"), 90, 70, 0),
+           (Look(hair_style="long", hair=(.10, .08, .08), top=(.06, .40, .42), top_style="jacket"), 90, 70, 1),
+           (Look(hair_style="long", hair=(.80, .80, .82), top=(.06, .40, .42), top_style="jacket", age=.8), -70, 80, 1),
+           (Look(hair_style="bob", hair=(.45, .22, .12), top=(.55, .16, .18), top_style="coat"), 60, 45, 1),
+           (Look(hair_style="long", hair=(.45, .22, .12), top=(.35, .3, .45), top_style="dress"), 0, 30, 1)]
+    for i, (lk, yaw, lean, fall) in enumerate(BOW):
+        q = Pose(x=220 + i * 520 + (260 if i >= 2 else 0), ground=760, height=640, yaw=yaw, lean=lean, head_tilt=lean * .25, hair_fall=fall, expr=PRESETS["uneasy"])
+        f = Figure(lk); J = f.solve(q)
+        for k in "LR":                                     # arms hang straight down
+            sh = J["sh" + k]; getattr(q, k).target = (sh[0] + J["face"] * 20, sh[1] + sum(J["bones"][2:]) * .9)
+        f.draw(c4, q, lt)
+        for m in f.problems: print(m)
+    save(s4, "bows.jpg")

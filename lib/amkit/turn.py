@@ -161,14 +161,23 @@ def _fade(ctx, a, fn):
 # ---------------------------------------------------------------- drawing
 def hang(pts, sway):
     """Swing hair outlines (head units): still at the scalp, most at the tips."""
-    a, b = sway
-    if not a and not b:
+    a, b = sway[0], sway[1]
+    g = sway[2] if len(sway) > 2 else 0                    # gravity: radians that turn the lengths to hang straight down
+    if not a and not b and not g:
         return pts
     out = []
+    cg, sg_ = math.cos(g), math.sin(g)
     for x, y in pts:
         w = max(0, y + .05)
         d = a * w + b * w * w
-        out.append((x + d, y - .30 * abs(d) * w))
+        x, y = x + d, y - .30 * abs(d) * w
+        if g and y > -.30:                                  # swing about the crown's pivot, more towards the tips
+            k = ease(clamp((y + .30) / .55))
+            px, py = 0, -.30
+            rx, ry = x - px, y - py
+            x2, y2 = px + rx * cg - ry * sg_, py + rx * sg_ + ry * cg
+            x, y = lerp(x, x2, k), lerp(y, y2, k)
+        out.append((x, y))
     return out
 
 

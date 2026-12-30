@@ -93,6 +93,7 @@ class Pose:
     draw_legs: bool = True
     hem: tuple = (0, 0)             # swing of a coat or dress and of the hair; Figure.flow sets them
     hair: tuple = (0, 0)
+    hair_fall: float = 0            # 0..1: long hair hangs to the floor when the head pitches (bows, stoops); 0 keeps it on the head
 
 
 def ik(a, target, l1, l2, side):
@@ -450,7 +451,7 @@ class Figure:
     def _head(self, ctx, p, J, lt, ink):
         hy = p.yaw if p.head_yaw is None else p.head_yaw
         draw_head(ctx, J["head"], J["hd"], (hy + 180) % 360 - 180, self.look, p.expr, lt, ink,
-                  roll=J["head_roll"], tilt=p.head_tilt, sway=p.hair)
+                  roll=J["head_roll"], tilt=p.head_tilt, sway=p.hair, fall=p.hair_fall)
 
     def _arm(self, ctx, p, J, k, lt, ink, depth, dim=1):
         lk, hd, a = self.look, J["hd"], getattr(p, k)

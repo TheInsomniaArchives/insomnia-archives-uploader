@@ -120,8 +120,9 @@ def mouth_at(words, t):
 
 
 # ---------------------------------------------------------------- drawing
-def draw_head(ctx, c, hd, yaw, look, e, lt, ink, roll=0, tilt=0, sway=(0, 0)):
-    """c is the head centre, hd the head height (chin to crown) in px. sway: see Figure.flow."""
+def draw_head(ctx, c, hd, yaw, look, e, lt, ink, roll=0, tilt=0, sway=(0, 0), fall=0.0):
+    """c is the head centre, hd the head height (chin to crown) in px. sway: see Figure.flow.
+    fall 0..1: long hair and bobs hang towards the floor instead of turning with the head (a bow, a stoop, lying down)."""
     ctx.save()
     ctx.translate(*c)
     ctx.rotate(roll)
@@ -137,9 +138,15 @@ def draw_head(ctx, c, hd, yaw, look, e, lt, ink, roll=0, tilt=0, sway=(0, 0)):
             e = replace(e, gaze=(-e.gaze[0], e.gaze[1]))
             sway = (-sway[0], -sway[1])
         side = clamp((a - turn.START) / (turn.SIDE_AT - turn.START)) * clamp((180 - a) / 90)
-        ctx.rotate(math.radians(tilt) * side)
+        tl_ = math.radians(tilt) * side
+        if fall and look.hair_style in ("long", "bob"):
+            g = (roll - tl_) if yaw < 0 else -(roll + tl_)
+            sway = (sway[0], sway[1], g * fall)
+        ctx.rotate(tl_)
         turn.draw_turned(ctx, hd, a, look, e, lt, ink, tilt / 45, sway)
     else:
+        if fall and look.hair_style in ("long", "bob"):
+            sway = (sway[0], sway[1], -roll * fall)
         _front(ctx, hd, yaw / 58, look, e, lt, ink, tilt / 45, sway)
     ctx.restore()
 
