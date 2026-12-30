@@ -294,3 +294,24 @@ def draw_mitten(ctx, wrist, angle, size, side="R", view=None, color=(.70, .12, .
         y = -.17 + .085 * k
         line(ctx, P([(-.05, y), (.12, y)]), ink * .4, shade(rib, .7), .7)
     ctx.restore()
+
+
+def insert_arm(ctx, root, wrist, size, pose="flat", view="back", sleeve=(.60, .45, .28), skin=(.86, .66, .52), light=None,
+               prop=None, hand_angle=None, width=None, curl=None, prop_r=.10, ink=4):
+    """Close insert: a sleeved forearm entering from off-frame (root, put it past the frame edge) to the
+    wrist, with a cuff and a real hand. For a hand slapping down on a desk or writing in a margin,
+    where drawing the whole figure is wasted. hand_angle: finger direction in radians (default: along the arm)."""
+    ang = math.atan2(wrist[1] - root[1], wrist[0] - root[0])
+    ha = ang if hand_angle is None else hand_angle
+    wd = width or size * .62
+    e = (math.cos(ang), math.sin(ang))
+    n = (-e[1], e[0])
+    w0, w1 = wd * 1.25, wd * .92
+    end = (wrist[0] - e[0] * size * .06, wrist[1] - e[1] * size * .06)
+    draw_hand(ctx, wrist, ha, size, pose, "R", view, skin, ink, light, prop, curl, prop_r)
+    pts = [(root[0] + n[0] * w0 / 2, root[1] + n[1] * w0 / 2), (end[0] + n[0] * w1 / 2, end[1] + n[1] * w1 / 2),
+           (end[0] - n[0] * w1 / 2, end[1] - n[1] * w1 / 2), (root[0] - n[0] * w0 / 2, root[1] - n[1] * w0 / 2)]
+    shape(ctx, pts, sleeve, ink, light, wd * .18, smooth=False)
+    m = size * .16
+    cuff = [pts[1], pts[2], (pts[2][0] - e[0] * m, pts[2][1] - e[1] * m), (pts[1][0] - e[0] * m, pts[1][1] - e[1] * m)]
+    shape(ctx, cuff, shade(sleeve, .8), ink * .9, smooth=False)

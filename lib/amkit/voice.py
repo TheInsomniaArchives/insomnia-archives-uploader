@@ -101,15 +101,37 @@ class Voice:
         a = FX[ln.fx](a) if ln.fx else room(a, .06)
         return a, words
 
-    def speak(self, lines, say=None, start=.0):
+    def speak(self, lines, say=None, start=.0, trim=False):
+        """trim=True cuts the silence Kokoro leaves before and after each line (up to about .5 s
+        at the end), so each Line.gap is the real pause and word times stay matched."""
         out, words, spans, t = [np.zeros(int(start * SR), np.float32)], [], [], start
         for ln in lines:
             a, w = self.line(ln, say)
+            if trim:
+                a, w = trim_silence(a, w)
             words += [(x, s + t, e + t) for x, s, e in w]
             spans.append((ln.who, round(t, 3), round(t + len(a) / SR, 3)))
             out += [a, np.zeros(int(ln.gap * SR), np.float32)]
             t += len(a) / SR + int(ln.gap * SR) / SR
         return Take(np.concatenate(out), words, spans)
+
+
+def trim_silence(a, words, floor_db=-42, keep=.04):
+    """Cut leading and trailing silence from one line, shifting its word times to match.
+    The last word's end is clipped to the real end of the sound."""
+    env = np.abs(a)
+    k = max(1, int(.01 * SR))
+    env = np.convolve(env, np.ones(k) / k, "same")
+    on = np.flatnonzero(env > np.abs(a).max() * 10 ** (floor_db / 20))
+    if not len(on):
+        return a, words
+    i0 = max(0, on[0] - int(keep * SR)); i1 = min(len(a), on[-1] + int(keep * SR))
+    a = a[i0:i1].copy()
+    a[:int(.005 * SR)] *= np.linspace(0, 1, int(.005 * SR))
+    a[-int(.02 * SR):] *= np.linspace(1, 0, int(.02 * SR))
+    d, end = i0 / SR, len(a) / SR
+    words = [(x, max(0, s - d), min(end, e - d)) for x, s, e in words]
+    return a, words
 
 
 def _bare(w):
