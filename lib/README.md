@@ -27,6 +27,7 @@ Look at `tests/stills/` to see every hand, face, gait and pose.
 | `rig` | `Look` (a character's fixed design: hair styles incl. `ponytail`, `mole`, `lips`, `liner`, tops incl. `tutu`, `sleeves="none"` for strapless), `Pose` (`hair_fall=1`: long hair and bobs hang to the floor in a bow or stoop), `Arm`, `Leg`, `Figure.draw`, `Figure.reach`, two-bone `ik` |
 | `hands` | poses `open flat claw relaxed cupped reach point pinch plate grip tool phone fist`, back and palm views; `draw_mitten` (knitted mittens, striped, torn, or curled round a prop), used by `Arm(mitten=colour or (colour, stripe), torn=True)`; `insert_arm` (a sleeved forearm entering from off-frame for close inserts: a hand slapping a desk, a pencil writing) |
 | `gait` | `Walk Run Sneak Shuffle` (side and front views), `stand kneel sit crouch flinch`, `contacts` for footstep sounds |
+| `lying` | `prone`: a person flat on their front seen from the side, chin up (crawling on ice, reaching into a hole, sliding on the belly), bare hands or mittens, near-hand grip, `crawl` for the legs; mirror with `scale(-1, 1)` |
 | `turn` | the turning head: `draw_head` blends front, three-quarter, profile and back, for every hair style |
 | `face` | 14 `PRESETS`, `acting` (keyed emotions, blinks, eye darts, speech), `breathing`, mouth shapes |
 | `camera` | `Camera` keys, `push`, `pan`, `crash`, `shake`, handheld drift, parallax `view(depth)`, `blur`, `rack`, `cut`, `whip` |
